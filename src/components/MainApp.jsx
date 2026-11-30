@@ -638,7 +638,7 @@ const closeAddStudentForm = useCallback(() => {
         // Fechas de corte para colecciones que crecen indefinidamente
         const cutoff18m = new Date();
         cutoff18m.setMonth(cutoff18m.getMonth() - 18);
-        const cutoff18mStr = cutoff18m.toISOString().split('T')[0]; // para classDate (string YYYY-MM-DD)
+        const cutoff18mStr = toLocalYYYYMMDD(cutoff18m); // para classDate (string YYYY-MM-DD)
 
         const cutoff12m = new Date();
         cutoff12m.setMonth(cutoff12m.getMonth() - 12);
@@ -1065,8 +1065,8 @@ const studentsWithStats = React.useMemo(() => {
     // todayStr como dependencia garantiza que se recalcule exactamente a medianoche
     const hoy = new Date(todayStr + 'T00:00:00'); // local midnight via string YYYY-MM-DD
     const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-    const endOfMonth   = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+    const startOfMonth = toLocalYYYYMMDD(new Date(now.getFullYear(), now.getMonth(), 1));
+    const endOfMonth   = toLocalYYYYMMDD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
 
     const classesByStudent = {};
     scheduledClasses.forEach(cls => {
@@ -1163,7 +1163,7 @@ const studentsWithStats = React.useMemo(() => {
                 return tb - ta;
             });
             const d = resolvePaidDate(sorted[0]);
-            if (d) lastPaymentDate = d.toISOString().split('T')[0];
+            if (d) lastPaymentDate = toLocalYYYYMMDD(d);
         }
 
         return {
@@ -1556,7 +1556,7 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
             paymentDate: '',
             status: 'pending',
             paidAt: null,
-            periodStartDate: nextMonthDate.toISOString().split('T')[0],
+            periodStartDate: toLocalYYYYMMDD(nextMonthDate),
             periodEndDate: toLocalYYYYMMDD(periodEndDate),
             classType,
             dayOfWeek,
@@ -1771,11 +1771,11 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
                     <p className="text-[9px] font-bold text-gray-400 tracking-[0.12em] uppercase px-2 mb-1">Agenda</p>
                     <button onClick={() => setShowEventsList(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
                       <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z"/></svg>
-                      Muestra
+                      Muestras
                     </button>
                     <button onClick={() => setShowMassEventsModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
                       <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                      Eventos
+                      Eventos masivos
                     </button>
                     <button onClick={() => setShowBlockDaysModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
                       <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M13.477 14.89A6 6 0 015.11 6.524l8.367 8.368zm1.414-1.414L6.524 5.11a6 6 0 018.367 8.367zM18 10a8 8 0 11-16 0 8 8 0 0116 0z" clipRule="evenodd"/></svg>
@@ -1965,18 +1965,24 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
 
       <div className="grid grid-cols-3 gap-3 mt-3">
         {[
-          { label: 'Eventos', icon: '🎤', action: () => { setShowEventsList(true); setShowMobileMoreMenu(false); } },
+          // Mismos nombres que el menú de la compu (antes "Eventos" acá era
+          // "Muestra" allá, y "Masivos" acá era "Eventos" allá).
+          { label: 'Muestras', icon: '🎤', action: () => { setShowEventsList(true); setShowMobileMoreMenu(false); } },
+          { label: 'Eventos masivos', icon: '📢', action: () => { setShowMassEventsModal(true); setShowMobileMoreMenu(false); } },
+          { label: 'Bloquear días', icon: '🚫', action: () => { setShowBlockDaysModal(true); setShowMobileMoreMenu(false); } },
+          { label: 'Disponibilidad', icon: '🕒', action: () => { setShowAvailableSlotsModal(true); setShowMobileMoreMenu(false); } },
+          { label: 'Pre-inscriptos', icon: '📝', action: () => { setShowTrialRequestsModal(true); setShowMobileMoreMenu(false); } },
+          { label: 'Ver como alumno', icon: '👁️', action: () => { setShowStudentPreviewModal(true); setShowMobileMoreMenu(false); } },
           { label: 'Lencería', icon: '🏷️', action: () => { setShowLenceriaModal(true); setShowMobileMoreMenu(false); } },
           { label: 'Repertorio', icon: '🎵', action: () => { setShowGlobalRepertoire(true); setShowMobileMoreMenu(false); } },
-          { label: 'Bloquear', icon: '🚫', action: () => { setShowBlockDaysModal(true); setShowMobileMoreMenu(false); } },
+          { label: 'Packs de ejercicios', icon: '📦', action: () => { setShowExercisePacksModal(true); setShowMobileMoreMenu(false); } },
           { label: 'Backup', icon: '💾', action: () => { setShowBackupRestoreModal(true); setShowMobileMoreMenu(false); } },
-          { label: 'Masivos', icon: '📢', action: () => { setShowMassEventsModal(true); setShowMobileMoreMenu(false); } },
-          { label: 'Fotos', icon: '🖼️', action: () => { setShowOptimizePhotosModal(true); setShowMobileMoreMenu(false); } },
+          { label: 'Optimizar fotos', icon: '🖼️', action: () => { setShowOptimizePhotosModal(true); setShowMobileMoreMenu(false); } },
         ].map(item => (
           <button key={item.label} onClick={item.action}
             className="flex flex-col items-center gap-2 p-3 rounded-xl bg-gray-50 hover:bg-rose-50 active:bg-rose-100 border border-gray-200 transition">
             <span className="text-2xl">{item.icon}</span>
-            <span className="text-xs font-semibold text-gray-700">{item.label}</span>
+            <span className="text-xs font-semibold text-gray-700 text-center leading-tight">{item.label}</span>
           </button>
         ))}
       </div>

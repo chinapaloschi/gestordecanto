@@ -2,7 +2,7 @@
 import { collection as fsCollection, collectionGroup, doc, getDocs, setDoc, addDoc as fsAddDoc, deleteDoc, query, where, orderBy, writeBatch, deleteField } from 'firebase/firestore';
 import { ModalHeader } from './Modal.jsx';
 import { IconBan, IconTrash, IconHardDrive } from './Icons.jsx';
-import { toLocalYYYYMMDD } from '../utils/dateHelpers.js';
+import { toLocalYYYYMMDD, getLocalToday } from '../utils/dateHelpers.js';
 import { formatDateToDDMMYYYY } from '../utils/classHelpers.js';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { updateDoc } from 'firebase/firestore';
@@ -15,7 +15,7 @@ const MESES_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agos
 const DIAS_ES  = ['L','M','M','J','V','S','D'];
 
 export const BlockDaysModal = ({ db, userId, appId, showMessage, onClose, blockedSlots, scheduledClasses = [] }) => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalToday();
     const [startDate,  setStartDate]  = useState(today);
     const [endDate,    setEndDate]    = useState(today);
     const [reason,     setReason]     = useState('');
@@ -144,7 +144,7 @@ export const BlockDaysModal = ({ db, userId, appId, showMessage, onClose, blocke
         const cur = new Date(startDate + 'T12:00:00');
         const end = new Date(endDate   + 'T12:00:00');
         while (cur <= end) {
-            set.add(cur.toISOString().split('T')[0]);
+            set.add(toLocalYYYYMMDD(cur));
             cur.setDate(cur.getDate() + 1);
         }
         return set;
@@ -660,7 +660,7 @@ export const BackupRestoreModal = ({ isOpen, onClose, db, userId, appId, showMes
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `sandra-paloschi-backup-${new Date().toISOString().split('T')[0]}.json`;
+            a.download = `sandra-paloschi-backup-${getLocalToday()}.json`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);

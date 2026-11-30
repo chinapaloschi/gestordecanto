@@ -7,6 +7,7 @@ import { IconCalendar, IconTicket, IconDownload, IconShare } from './Icons.jsx';
 import { exportPaymentReceiptPDFWithLogo } from '../utils/paymentPDF.js';
 import { sharePayment } from '../utils/paymentPDF.js';
 import { waitForAuthReady, updateReceiptStatus, markStudentReceiptsAsSeen } from '../utils/authHelpers.js';
+import { getLocalToday } from '../utils/dateHelpers.js';
 // --- File Type Icon Helper ---
 export const EventConfirmationPopup = ({ isOpen, onClose, db, appId, student, showMessage }) => {
   const [events, setEvents] = useState([]);
@@ -17,7 +18,7 @@ export const EventConfirmationPopup = ({ isOpen, onClose, db, appId, student, sh
   useEffect(() => {
     if (!isOpen || !db || !appId || !student?.id) return;
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalToday();
     const q = query(
       fsCollection(db, `artifacts/${appId}/massEvents`),
       orderBy('createdAt', 'asc')

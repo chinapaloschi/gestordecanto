@@ -15,6 +15,7 @@ import {
   IconPlusCircle, IconRefresh, IconCalendar, IconCreditCard,
   IconMusic, IconReceipt, IconAward, IconArchive, IconTrash, IconEdit,
 } from './Icons.jsx';
+import { getLocalToday, toLocalYYYYMMDD } from '../utils/dateHelpers.js';
 
 const VOCAL_TYPES = ['Sin definir','Soprano','Mezzo-soprano','Contralto','Tenor','Barítono','Bajo'];
 const inputCls = 'w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 transition';
@@ -132,7 +133,7 @@ const PriceIncreaseHistory = ({ db, appId, studentId, defaultClassType, showMess
   const [open, setOpen] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newAmount, setNewAmount] = useState('');
-  const [newDate, setNewDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newDate, setNewDate] = useState(() => getLocalToday());
   const [newNote, setNewNote] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -174,8 +175,8 @@ const PriceIncreaseHistory = ({ db, appId, studentId, defaultClassType, showMess
         setManualEntries(manualSnap.docs.map(d => ({ id: d.id, ...d.data() })));
 
         const dateKey = (p) => p.periodStartDate
-          || (p.paymentDate?.seconds ? new Date(p.paymentDate.seconds * 1000).toISOString().slice(0, 10) : '')
-          || (p.createdAt?.seconds ? new Date(p.createdAt.seconds * 1000).toISOString().slice(0, 10) : '');
+          || (p.paymentDate?.seconds ? toLocalYYYYMMDD(new Date(p.paymentDate.seconds * 1000)) : '')
+          || (p.createdAt?.seconds ? toLocalYYYYMMDD(new Date(p.createdAt.seconds * 1000)) : '');
 
         const payments = paymentsSnap.docs.map(d => d.data());
 
@@ -215,7 +216,7 @@ const PriceIncreaseHistory = ({ db, appId, studentId, defaultClassType, showMess
           .map(d => d.data())
           .filter(r => String(r.status || '').toLowerCase() === 'approved' && Number(r.amount || 0) > 0)
           .map(r => ({
-            date: r.createdAt?.seconds ? new Date(r.createdAt.seconds * 1000).toISOString().slice(0, 10) : '',
+            date: r.createdAt?.seconds ? toLocalYYYYMMDD(new Date(r.createdAt.seconds * 1000)) : '',
             amount: Number(r.amount),
             kind: 'comprobante',
             label: 'Comprobante',
@@ -495,7 +496,7 @@ export const StudentDetailsModal = ({
   useEffect(() => {
     if (!db || !appId || !localStudent?.id) return;
     const sid = localStudent.id;
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalToday();
 
     // Próxima clase — necesita el índice compuesto scheduledClasses(studentId, classDate, startTime)
     getDocs(query(

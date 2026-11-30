@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { formatMoneyAr } from '../utils/money.js';
 import { getInitials } from '../utils/studentHelpers.js';
 import { isValidArgWhatsappNumber, buildWhatsappLink } from '../utils/whatsapp.js';
+import { getLocalToday } from '../utils/dateHelpers.js';
 
 const WaIcon = () => (
   <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -28,7 +29,7 @@ export function StudentListModal({ isOpen, onClose, students = [], onOpenStudent
   const [filter,  setFilter]  = useState('active');
   const [sortBy,  setSortBy]  = useState('name');
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = getLocalToday();
 
   const list = useMemo(() => {
     let base = students;

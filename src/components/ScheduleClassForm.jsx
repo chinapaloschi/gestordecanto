@@ -600,7 +600,7 @@ export const ScheduleClassForm = ({ db, userId, appId, showMessage, onClose, edi
     const [monthlyDayOfWeek, setMonthlyDayOfWeek] = useState('1');
     const [monthlyStartTime, setMonthlyStartTime] = useState('08:00');
     const [monthlyDuration, setMonthlyDuration] = useState('60');
-    const [monthlyStartDate, setMonthlyStartDate] = useState(new Date().toISOString().split('T')[0]);
+    const [monthlyStartDate, setMonthlyStartDate] = useState(getLocalToday());
     const [monthlyAmount, setMonthlyAmount] = useState('');
     
     // ✅ NUEVO ESTADO PARA LA MATRÍCULA
@@ -617,7 +617,7 @@ export const ScheduleClassForm = ({ db, userId, appId, showMessage, onClose, edi
             setClassDate(''); setStartTime(''); setDuration('60'); setClassType('individual'); setPrice('');
             setSelectedClassToRescheduleId(''); setAvailableClassesToReschedule([]);
             setScheduleType('monthly'); setMonthlyDayOfWeek('1'); setMonthlyStartTime('08:00');
-            setMonthlyDuration('60'); setMonthlyStartDate(new Date().toISOString().split('T')[0]);
+            setMonthlyDuration('60'); setMonthlyStartDate(getLocalToday());
             setMonthlyAmount(''); setMonthlyClassType('individual');
             setRescheduleTargetScheduleType(null); setLocalMessage({ text: '', type: 'info' });
             setIncludeMatricula(false); // Reset matrícula
@@ -659,7 +659,7 @@ export const ScheduleClassForm = ({ db, userId, appId, showMessage, onClose, edi
         } else { // New class creation
             setScheduleType('monthly'); setClassDate(''); setStartTime(''); setDuration('60');
             setClassType('individual'); setPrice(''); setMonthlyDayOfWeek('1'); setMonthlyStartTime('08:00');
-            setMonthlyDuration('60'); setMonthlyStartDate(new Date().toISOString().split('T')[0]);
+            setMonthlyDuration('60'); setMonthlyStartDate(getLocalToday());
             setMonthlyAmount(''); setMonthlyClassType('individual'); setRescheduleTargetScheduleType(null);
             setIncludeMatricula(false);
         }

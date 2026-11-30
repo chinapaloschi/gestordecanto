@@ -9,7 +9,7 @@ import { MoneyInput } from './MoneyInput.jsx';
 import { IconTrash } from './Icons.jsx';
 import { formatMoneyAr, parseMoneyAr } from '../utils/money.js';
 import { formatDateToDDMMYYYY } from '../utils/classHelpers.js';
-import { getLocalToday } from '../utils/dateHelpers.js';
+import { getLocalToday, toLocalYYYYMMDD } from '../utils/dateHelpers.js';
 
 // Servicios fijos (luz, gas, teléfono, cable, etc.) — la plantilla vive en su
 // propia colección y se mantiene mes a mes; "pagado este mes" no es un campo
@@ -65,7 +65,7 @@ export function FixedPaymentsPanel({ db, appId, userId, showMessage, expenses = 
     const byName = {};
     (expenses || []).forEach(e => {
       const ymd = typeof e.date === 'string' ? e.date
-        : (e.date && typeof e.date.toDate === 'function' ? e.date.toDate().toISOString().slice(0, 10) : '');
+        : (e.date && typeof e.date.toDate === 'function' ? toLocalYYYYMMDD(e.date.toDate()) : '');
       if (!ymd || ymd.slice(0, 7) !== periodKey) return;
       if (e.fixedPaymentTemplateId) {
         const prev = byId[e.fixedPaymentTemplateId];

@@ -4,6 +4,11 @@ import { MoneyInput } from './MoneyInput.jsx';
 import { IconBanknote } from './Icons.jsx';
 import { usePricing, savePricing, DEFAULT_PRICING } from '../hooks/usePricing.js';
 
+// Un precio de lista por debajo de esto casi seguro es un error de tipeo
+// (ej. "70" o "70,000" — la coma se toma como decimal — en vez de 70.000).
+const SUSPICIOUS_BELOW = 1000;
+const isSuspicious = (v) => Number(v) > 0 && Number(v) < SUSPICIOUS_BELOW;
+
 const ROWS = [
   { classType: 'individual', label: 'Individual', durations: [60] },
   { classType: 'group', label: 'Grupal', durations: [60, 90] },
@@ -27,6 +32,10 @@ export const PricingSettingsModal = ({ isOpen, onClose, db, appId, showMessage }
   };
 
   const handleSave = async () => {
+    const suspicious = ROWS.flatMap(r => r.durations
+      .filter(d => isSuspicious(draft[r.classType]?.[d]))
+      .map(d => `${r.label} ${d} min: $${draft[r.classType][d]}`));
+    if (suspicious.length && !window.confirm(`Estos precios parecen demasiado bajos:\n\n${suspicious.join('\n')}\n\n¿Guardar igual?`)) return;
     setSaving(true);
     try {
       await savePricing(db, appId, draft);
@@ -61,6 +70,13 @@ export const PricingSettingsModal = ({ isOpen, onClose, db, appId, showMessage }
                       value={draft[row.classType]?.[d] || 0}
                       onValueChange={(v) => setValue(row.classType, d, Number.isNaN(v) ? 0 : v)}
                     />
+                    {isSuspicious(draft[row.classType]?.[d]) && (
+                      <button type="button"
+                        onClick={() => setValue(row.classType, d, Number(draft[row.classType][d]) * 1000)}
+                        className="mt-1 w-full text-left text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 hover:bg-amber-100 transition">
+                        ⚠️ Parece muy bajo. ¿Quisiste poner ${(Number(draft[row.classType][d]) * 1000).toLocaleString('es-AR')}? Tocá para corregir.
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>

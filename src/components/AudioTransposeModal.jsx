@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Modal } from './Modal.jsx';
+import { auth } from '../firebaseConfig.js';
 
 // ── FFT (Cooley-Tukey) ──────────────────────────────────────────────────────
 function fft(re, im) {
@@ -456,9 +457,11 @@ export function AudioTransposeModal({ isOpen, onClose }) {
     if (!url) return;
     reset(); setIsLoadingYt(true); setError('');
     try {
+      // La función exige sesión de staff (ver isStaffRequest en functions).
+      const idToken = await auth.currentUser?.getIdToken();
       const res = await fetch('/api/ytDownload', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}) },
         body: JSON.stringify({ url, cookieStr: ytCookie }),
       });
       if (!res.ok) {

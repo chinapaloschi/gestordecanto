@@ -65,8 +65,8 @@ const classesOnSelectedDate = React.useMemo(() => {
 
   const normalizeDate = (dateInput) => {
     if (!dateInput) return null;
-    if (typeof dateInput.toDate === 'function') return dateInput.toDate().toISOString().split('T')[0];
-    if (dateInput instanceof Date && !isNaN(dateInput)) return dateInput.toISOString().split('T')[0];
+    if (typeof dateInput.toDate === 'function') return toLocalYYYYMMDD(dateInput.toDate());
+    if (dateInput instanceof Date && !isNaN(dateInput)) return toLocalYYYYMMDD(dateInput);
     if (typeof dateInput === 'string') {
       if (/^\d{4}-\d{2}-\d{2}/.test(dateInput)) return dateInput.split('T')[0];
       const parts = dateInput.split('/');

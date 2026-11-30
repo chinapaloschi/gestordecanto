@@ -2,9 +2,10 @@ import { useState, useEffect } from 'react';
 import { collection as fsCollection, addDoc as fsAddDoc, doc, deleteDoc } from 'firebase/firestore';
 import { MoneyInput } from './MoneyInput.jsx';
 import { parseMoneyAr } from '../utils/money.js';
+import { getLocalToday } from '../utils/dateHelpers.js';
 
 export const AddExtraIncomeForm = ({ db, userId, appId, showMessage, onClose }) => {
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(getLocalToday());
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(false);
@@ -110,7 +111,7 @@ export const ManageExpenseCategoriesModal = ({ db, userId, appId, showMessage, o
 };
 
 export const AddExpenseForm = ({ db, userId, appId, showMessage, onClose, expenseCategories }) => {
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(getLocalToday());
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('');

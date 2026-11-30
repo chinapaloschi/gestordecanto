@@ -7,6 +7,7 @@ import { ModalHeader } from './Modal.jsx';
 import { MoneyInput } from './MoneyInput.jsx';
 import { formatMoneyAr, parseMoneyAr } from '../utils/money.js';
 import { IconPackage, IconPlusCircle, IconEdit, IconTrash, IconDownload, IconBanknote, IconBan, IconCopy, IconHistory, IconAward } from './Icons.jsx';
+import { getLocalToday } from '../utils/dateHelpers.js';
 
 const toCsvLine = (arr) => arr.map(v => {
   const s = String(v ?? "").replace(/"/g, '""');
@@ -364,7 +365,7 @@ export function LenceriaStockModal({ isOpen, onClose, db, appId, showMessage, is
         const fecha = v.fechaVenta?.toDate ? v.fechaVenta.toDate().toLocaleString('es-AR') : new Date(v.fechaVenta).toLocaleString('es-AR');
         lines.push(toCsvLine([fecha, v.nombre, v.color, v.talle, v.cantidad, v.buyerName, v.metodoPago, v.totalVenta, v.status || 'confirmada']));
       });
-      downloadBlobAs(`ventas_lenceria_${new Date().toISOString().slice(0, 10)}.csv`, new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" }));
+      downloadBlobAs(`ventas_lenceria_${getLocalToday()}.csv`, new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" }));
     } finally {
       setExportingSales(false);
     }

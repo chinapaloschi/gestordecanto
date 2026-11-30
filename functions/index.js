@@ -33,6 +33,28 @@ function daysBetween(fromKey, toKey) {
   const b = new Date(toKey + "T00:00:00Z");
   return Math.round((b - a) / 86400000);
 }
+// Staff = claim "staff" (ver ensureStaffClaim) o email en la lista.
+function isStaffContext(context) {
+  const token = context && context.auth && context.auth.token;
+  if (!token) return false;
+  if (token.staff === true) return true;
+  return ALLOWED_EMAILS.has(String(token.email || "").toLowerCase().trim());
+}
+
+// Para funciones onRequest (no callable): valida el ID token de Firebase que
+// manda el cliente en "Authorization: Bearer <token>" y exige staff.
+async function isStaffRequest(req) {
+  const h = String(req.get("Authorization") || "");
+  const m = h.match(/^Bearer (.+)$/);
+  if (!m) return false;
+  try {
+    const decoded = await admin.auth().verifyIdToken(m[1]);
+    return isStaffContext({ auth: { token: decoded } });
+  } catch (e) {
+    return false;
+  }
+}
+
 function assertC(cond, msg) {
   if (!cond) throw new functions.https.HttpsError("failed-precondition", msg);
 }
@@ -224,6 +246,8 @@ exports.confirmAttendance = functions.https.onCall(async (data, context) => {
 // El PIN vive en artifacts/{appId}/scanAccess/config, protegido por reglas
 // staff-only (ver firestore.rules). Se verifica acá, server-side, para no
 // exponer el valor del PIN en una lectura pública de Firestore.
+const SCAN_PIN_MAX_ATTEMPTS = 10; // por IP, en la ventana de LOGIN_WINDOW_MS
+
 exports.verifyScanPin = functions.https.onCall(async (data, context) => {
   const appId = String(data?.appId || "");
   const pin = String(data?.pin || "").trim();
@@ -231,11 +255,28 @@ exports.verifyScanPin = functions.https.onCall(async (data, context) => {
   assertC(pin.length > 0, "PIN inválido.");
 
   const db = admin.firestore();
+
+  // Límite de intentos por IP: sin esto, un PIN de 4 dígitos se adivina
+  // probando las 10.000 combinaciones. Mismo esquema que loginStudent.
+  const now = Date.now();
+  const ip = String(context.rawRequest?.ip || "unknown").slice(0, 64);
+  const attemptRef = db.doc(`artifacts/${appId}/loginAttempts/scanpin_ip_${ip}`);
+  await db.runTransaction(async (tx) => {
+    const s = await tx.get(attemptRef);
+    const d = s.exists ? s.data() : null;
+    const active = withinWindow(d, now);
+    if (active && d.count >= SCAN_PIN_MAX_ATTEMPTS) {
+      throw new functions.https.HttpsError("resource-exhausted", "Demasiados intentos. Probá de nuevo en unos minutos.");
+    }
+    tx.set(attemptRef, { windowStart: active ? d.windowStart : now, count: (active ? (d.count || 0) : 0) + 1, lastAttemptAt: now }, { merge: true });
+  });
+
   const snap = await db.doc(`artifacts/${appId}/scanAccess/config`).get();
   const storedPin = String(snap.exists ? (snap.data().pin || "") : "");
   if (!storedPin || storedPin !== pin) {
     return { ok: false };
   }
+  await attemptRef.set({ windowStart: now, count: 0, lastAttemptAt: now }, { merge: true });
   return { ok: true };
 });
 
@@ -563,8 +604,10 @@ exports.ytSearch = functions
   .https.onRequest(async (req, res) => {
     res.set("Access-Control-Allow-Origin", "*");
     res.set("Access-Control-Allow-Methods", "GET, OPTIONS");
-    res.set("Access-Control-Allow-Headers", "Content-Type");
+    res.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
     if (req.method === "OPTIONS") { res.status(204).send(""); return; }
+    // Solo staff: antes estaba abierta a cualquiera en internet (costos).
+    if (!(await isStaffRequest(req))) { res.status(403).json({ error: "No autorizado." }); return; }
 
     const q = req.query.q;
     if (!q) { res.status(400).json({ error: "Missing q" }); return; }
@@ -601,8 +644,10 @@ exports.ytDownload = functions
   .https.onRequest(async (req, res) => {
     res.set("Access-Control-Allow-Origin", "*");
     res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
-    res.set("Access-Control-Allow-Headers", "Content-Type");
+    res.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
     if (req.method === "OPTIONS") { res.status(204).send(""); return; }
+    // Solo staff: antes estaba abierta a cualquiera en internet (costos).
+    if (!(await isStaffRequest(req))) { res.status(403).json({ error: "No autorizado." }); return; }
     if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
 
     const { url, cookieStr } = req.body || {};
@@ -1292,6 +1337,12 @@ exports.emitirFactura = functions
     // Solo usuarios autenticados y autorizados
     if (!context.auth) {
       throw new functions.https.HttpsError("unauthenticated", "No autenticado.");
+    }
+    // Antes alcanzaba con "tener sesión", y el portal público abre una
+    // sesión anónima para cualquier visitante: cualquiera podía emitir
+    // comprobantes reales con el CUIT del estudio. Solo staff.
+    if (!isStaffContext(context)) {
+      throw new functions.https.HttpsError("permission-denied", "No autorizado.");
     }
 
     const cfg = functions.config().afip || {};

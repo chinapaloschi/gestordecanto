@@ -7,6 +7,7 @@ import { formatDateToDDMMYYYY } from '../utils/classHelpers.js';
 import { auth } from '../firebaseConfig.js';
 
 import { waitForAuthReady, updateReceiptStatus, markStudentReceiptsAsSeen } from '../utils/authHelpers.js';
+import { getLocalToday } from '../utils/dateHelpers.js';
 
 // Notifica por push a un grupo de alumnos (llega aunque tengan la app cerrada)
 const sendEventPush = async (appId, studentIds, body) => {
@@ -57,7 +58,7 @@ export const MassEventsAdminModal = ({ isOpen, onClose, db, appId, students, sho
   useEffect(() => {
     if (!isOpen || !db || !appId || events.length === 0) { setSummaryByEvent({}); return; }
     let cancelled = false;
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalToday();
     (async () => {
       const entries = await Promise.all(events.map(async (ev) => {
         try {
@@ -669,7 +670,7 @@ export const MassEventsStudentSection = ({ db, appId, student, showMessage: show
   useEffect(() => {
     if (!db || !appId || !student?.id) return;
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalToday();
     // Los documentos de evento no tienen un campo "date" propio (las fechas viven
     // en la subcolección "options"), así que no podemos ordenar por eso en el query.
     const q = query(fsCollection(db, `artifacts/${appId}/massEvents`));
