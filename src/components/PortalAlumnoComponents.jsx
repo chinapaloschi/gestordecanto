@@ -29,6 +29,7 @@ import { ReceiptsCenter } from './ReceiptsComponents.jsx';
 import { VoiceNotesCenter } from './VoiceNotesCenter.jsx';
 import { ALLOWED_EMAILS } from './AuthComponents.jsx';
 import { ChromaticTuner } from './PitchPanel.jsx';
+import { surchargePct, surchargeDay } from '../utils/businessRules.js';
 
 
 // ======== [Messaging Helpers + Components] ========
@@ -210,9 +211,11 @@ export function PublicMessages({ db, appId, student }) {
 
 // ▼▼▼ REEMPLAZA TU COMPONENTE AdminMessageComposer CON ESTA VERSIÓN ▼▼▼
 
-const MSG_TEMPLATES = [
+// Función (no constante) para que el recordatorio de pago use el día y el
+// porcentaje de recargo vigentes en la configuración.
+const getMsgTemplates = () => [
   { icon:'📅', label:'Clase suspendida',    text:'Hola! La clase de esta semana está suspendida. Te aviso cuando se reprograme. ¡Saludos!' },
-  { icon:'💳', label:'Recordatorio de pago', text:'Hola! Te recuerdo que tenés tu cuota pendiente. Podés abonarla desde el portal del estudio.\n\n⚠️ Importante: a partir del día 8 de cada mes se aplica un recargo del 10% sobre el monto. ¡Abonando antes lo evitás!\n\n¡Gracias y saludos!' },
+  { icon:'💳', label:'Recordatorio de pago', text:`Hola! Te recuerdo que tenés tu cuota pendiente. Podés abonarla desde el portal del estudio.\n\n⚠️ Importante: a partir del día ${surchargeDay()} de cada mes se aplica un recargo del ${surchargePct()}% sobre el monto. ¡Abonando antes lo evitás!\n\n¡Gracias y saludos!` },
   { icon:'🕐', label:'Cambio de horario',    text:'Hola! Hubo un cambio en el horario de tu clase. Me comunico pronto para coordinar. ¡Saludos!' },
   { icon:'🎉', label:'Aviso de muestra',     text:'Hola! Se acerca la muestra del estudio. Pronto te paso los detalles. ¡No te la pierdas!' },
 ];
@@ -327,8 +330,8 @@ const send = async () => {
   const sendDebtReminder = async () => {
     const targets = (students || []).filter(s => !s.isArchived && s.hasAnyUnpaidItems);
     if (!targets.length) { showMessage('Ningún alumno tiene deuda actualmente.', 'info'); return; }
-    const reminderText = MSG_TEMPLATES.find(t => t.label === 'Recordatorio de pago')?.text || '';
-    if (!window.confirm(`¿Avisar a ${targets.length} alumno${targets.length !== 1 ? 's' : ''} con deuda sobre el recargo del 10%?`)) return;
+    const reminderText = getMsgTemplates().find(t => t.label === 'Recordatorio de pago')?.text || '';
+    if (!window.confirm(`¿Avisar a ${targets.length} alumno${targets.length !== 1 ? 's' : ''} con deuda sobre el recargo del ${surchargePct()}%?`)) return;
 
     setSendingDebtReminder(true);
     try {
@@ -427,7 +430,7 @@ const send = async () => {
                 </div>
                 <div className="text-left flex-1 min-w-0">
                   <p className="font-black text-sm leading-tight">
-                    {sendingDebtReminder ? 'Enviando avisos...' : `Avisar recargo del 10% a ${debtCount} alumno${debtCount !== 1 ? 's' : ''} con deuda`}
+                    {sendingDebtReminder ? 'Enviando avisos...' : `Avisar recargo del ${surchargePct()}% a ${debtCount} alumno${debtCount !== 1 ? 's' : ''} con deuda`}
                   </p>
                   <p className="text-[11px] text-white/80 leading-tight">Mensaje directo + notificación push — llega con la app cerrada</p>
                 </div>
@@ -475,7 +478,7 @@ const send = async () => {
                       {broadcastFilter === 'debt' && (
                         <p className="text-[9px] text-rose-600 font-bold">
                           ${new Intl.NumberFormat('es-AR').format(s.pendingBalanceWithSurcharge || s.pendingBalance || 0)}
-                          {s.aplicaRecargo && <span className="text-[8px]"> +10%</span>}
+                          {s.aplicaRecargo && <span className="text-[8px]"> +{surchargePct()}%</span>}
                         </p>
                       )}
                       {broadcastFilter === 'noattend' && (
@@ -557,7 +560,7 @@ const send = async () => {
           <div>
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Plantillas rápidas</p>
             <div className="flex flex-wrap gap-1.5">
-              {MSG_TEMPLATES.map(tpl => (
+              {getMsgTemplates().map(tpl => (
                 <button key={tpl.label} type="button" onClick={() => setText(tpl.text)}
                   className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold transition border
                     ${text === tpl.text ? 'bg-gray-800 text-white border-gray-800' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-gray-400'}`}>

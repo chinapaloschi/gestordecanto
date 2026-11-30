@@ -6,6 +6,7 @@ import { formatMoneyAr } from '../utils/money.js';
 import { isValidArgWhatsappNumber, buildWhatsappLink } from '../utils/whatsapp.js';
 import { MaskedAmount } from './MaskedAmount.jsx';
 import { getFunctions, httpsCallable } from 'firebase/functions';
+import { surchargePct } from '../utils/businessRules.js';
 
 const fmtDate = (iso) => {
   if (!iso) return null;
@@ -221,7 +222,7 @@ const StudentCardImpl = ({
                 className="text-[11px] font-extrabold bg-rose-100 text-rose-600 hover:bg-rose-200 px-2.5 py-0.5 rounded-full transition"
               >
                 <MaskedAmount>{formatMoneyAr(debt)}</MaskedAmount>
-                {student.aplicaRecargo && <span className="ml-1 text-[9px] opacity-80">+10%</span>}
+                {student.aplicaRecargo && <span className="ml-1 text-[9px] opacity-80">+{surchargePct()}%</span>}
               </button>
             ) : (
               <span className="text-[10px] font-bold bg-green-100 text-green-700 px-2.5 py-0.5 rounded-full uppercase">

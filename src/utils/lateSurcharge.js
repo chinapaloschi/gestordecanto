@@ -5,8 +5,12 @@
 // totalConRecargo]] y el portal del alumno — las tres pantallas deben decidir
 // "¿corresponde recargo?" de la misma forma, así que esa decisión vive acá.
 
-export const LATE_SURCHARGE_RATE = 1.10;
-export const LATE_SURCHARGE_DAY = 9;
+import { getBusinessRules } from './businessRules.js';
+
+// Porcentaje y día ahora salen de la configuración (utils/businessRules.js).
+// Valores por defecto: 10% desde el día 9.
+export const getLateSurchargeRate = () => 1 + getBusinessRules().lateSurchargePercent / 100;
+export const getLateSurchargeDay = () => getBusinessRules().lateSurchargeDay;
 
 export function isSamePeriodMonth(periodDateStr, refDate) {
   if (!periodDateStr) return false;
@@ -16,12 +20,12 @@ export function isSamePeriodMonth(periodDateStr, refDate) {
 }
 
 export function surchargeApplies(periodDateStr, refDate) {
-  return refDate.getDate() >= LATE_SURCHARGE_DAY && isSamePeriodMonth(periodDateStr, refDate);
+  return refDate.getDate() >= getLateSurchargeDay() && isSamePeriodMonth(periodDateStr, refDate);
 }
 
 export function withSurcharge(baseAmount, periodDateStr, refDate) {
   const applies = surchargeApplies(periodDateStr, refDate);
-  return { amount: applies ? Math.round(baseAmount * LATE_SURCHARGE_RATE) : baseAmount, applies };
+  return { amount: applies ? Math.round(baseAmount * getLateSurchargeRate()) : baseAmount, applies };
 }
 
 // Suma una lista de ítems de deuda, aplicando el recargo ítem por ítem según

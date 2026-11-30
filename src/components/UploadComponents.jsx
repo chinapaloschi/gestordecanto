@@ -9,6 +9,7 @@ import { BANK_INFO, copyToClipboard } from './PublicPortalComponents.jsx';
 import { __uploadReceiptInline__PATCH__ } from '../utils/authHelpers.js';
 import { resizeImageFile } from '../utils/imageResize.js';
 import { Toast } from './Toast.jsx';
+import { surchargePct } from '../utils/businessRules.js';
 export function MinimalReceiptUpload({ appId, student, totalHoy, aplicaRecargo, onRecalculate, receipts = [] }) {
   const [file, setFile] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
@@ -111,7 +112,7 @@ export function MinimalReceiptUpload({ appId, student, totalHoy, aplicaRecargo, 
               {totalHoy == null ? "—" : `$ ${fmtAr(totalHoy)}`}
             </span>
             {aplicaRecargo && (
-              <span className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">+10% recargo</span>
+              <span className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">+{surchargePct()}% recargo</span>
             )}
           </div>
         </div>

@@ -58,6 +58,7 @@ import { FCM_VAPID_KEY } from '../constants.js';
 
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { UpdateBanner } from './UpdateBanner.jsx';
+import { surchargePct, matriculaPct, useBusinessRules } from '../utils/businessRules.js';
 
 // Mismo huso horario que usa confirmAttendance del lado del servidor
 // (functions/index.js) — evita que "hoy" difiera entre cliente y servidor
@@ -321,6 +322,8 @@ const [showAttendanceOptions, setShowAttendanceOptions] = useState(false);
 
 
   const [appId, setLocalAppId] = React.useState(forcedAppId || null);
+  // Reglas de cobro (recargo, matrícula) configuradas en el panel.
+  useBusinessRules(db, appId);
 
 React.useEffect(() => {
 
@@ -1740,7 +1743,7 @@ const renderCalendarGrid = () => {
                         <svg className={`w-[18px] h-[18px] ${aplicaRecargo ? 'text-red-600' : 'text-amber-600'}`} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
                       </div>
                       <div className="flex-1">
-                        <p className={`font-display font-semibold text-sm ${aplicaRecargo ? 'text-red-800' : 'text-amber-800'}`}>{aplicaRecargo ? 'Cuota vencida — 10% de recargo' : 'Cuota pendiente'}</p>
+                        <p className={`font-display font-semibold text-sm ${aplicaRecargo ? 'text-red-800' : 'text-amber-800'}`}>{aplicaRecargo ? `Cuota vencida — ${surchargePct()}% de recargo` : 'Cuota pendiente'}</p>
                         <p className={`text-xs mt-0.5 ${aplicaRecargo ? 'text-red-700' : 'text-amber-700'}`}>Total hoy: <strong className="font-ticket">${new Intl.NumberFormat('es-AR').format(publicTotalToday)}</strong></p>
                       </div>
                       {debtItems.length > 0 && (
@@ -1795,7 +1798,7 @@ const renderCalendarGrid = () => {
               {new Date().getMonth() === 11 && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-4">
                   <p className="font-display font-semibold text-amber-900 text-sm">Matrícula Anual</p>
-                  <p className="text-xs text-amber-800 mt-1">Para reservar tu vacante del año entrante se abona una matrícula única del 50% de tu cuota mensual.</p>
+                  <p className="text-xs text-amber-800 mt-1">Para reservar tu vacante del año entrante se abona una matrícula única del {matriculaPct()}% de tu cuota mensual.</p>
                 </div>
               )}
               <ConfirmedEventsSection db={db} appId={appId} student={student} />

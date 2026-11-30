@@ -11,7 +11,8 @@ import { db, auth, storage, firebaseConfig } from '../firebaseConfig.js';
 import { waitForAuthReady, updateReceiptStatus, markStudentReceiptsAsSeen } from '../utils/authHelpers.js';
 
 import { formatMoneyAr, parseMoneyAr } from '../utils/money.js';
-import { sumWithSurcharge, LATE_SURCHARGE_RATE } from '../utils/lateSurcharge.js';
+import { sumWithSurcharge, getLateSurchargeRate, getLateSurchargeDay } from '../utils/lateSurcharge.js';
+import { getBusinessRules, useBusinessRules } from '../utils/businessRules.js';
 
 import { formatDateToDDMMYYYY, mapClassTypeToSpanish, daysOfWeekFull } from '../utils/classHelpers.js';
 import { isPresent } from '../utils/studentHelpers.js';
@@ -39,6 +40,7 @@ import { TodayDashboard } from './TodayDashboard.jsx';
 import { CertificateModal, CertificateGeneratorModal } from './CertificateModals.jsx';
 
 import { RenewSubscriptionModal } from './RenewSubscriptionModal.jsx';
+import { SettingsModal } from './SettingsModal.jsx';
 
 import { EventModal } from './EventModal.jsx';
 
@@ -401,6 +403,7 @@ const [showMassEventsModal, setShowMassEventsModal] = useState(false);
 const [showAvailableSlotsModal, setShowAvailableSlotsModal] = useState(false);
 const [showTrialRequestsModal, setShowTrialRequestsModal] = useState(false);
 const [showExercisePacksModal, setShowExercisePacksModal] = useState(false);
+const [showSettingsModal, setShowSettingsModal] = useState(false);
 
 useEffect(() => {
 
@@ -636,6 +639,9 @@ const closeAddStudentForm = useCallback(() => {
     // (privado, solo staff + loginStudent) y se borra del doc. Corre sola
     // al abrir el panel; cuando no queda ninguno, no hace nada. También
     // cubre el caso de restaurar un backup viejo que traiga el campo.
+    // Reglas de cobro configurables (recargo, matrícula, renovación).
+    useBusinessRules(db, appId);
+
     const pinMigrationRunningRef = useRef(false);
     useEffect(() => {
         if (!db || !appId || pinMigrationRunningRef.current) return;
@@ -1298,7 +1304,6 @@ const calendarStripeStyles = `
 //    a una clase de ESE grupo específico — así Coral e Individual no se
 //    mezclan de precio. Si ninguna clase del grupo tiene pago vinculado,
 //    se usa como aproximación el pago más reciente del alumno en general.
-const RENEWAL_ACTIVE_WINDOW_DAYS = 45;
 
 // Clave estable (y válida como nombre de campo de Firestore) para un horario
 // de abono: tipo + día de semana + hora de inicio.
@@ -1323,6 +1328,7 @@ const handleOpenRenewSubscriptionModal = async (student) => {
         }
 
         const now = new Date();
+        const RENEWAL_ACTIVE_WINDOW_DAYS = getBusinessRules().renewalWindowDays;
         const cutoffMs = now.getTime() - RENEWAL_ACTIVE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
         // Abonos que se quitaron a mano de la renovación (botón 🗑 del
@@ -1383,7 +1389,10 @@ const handleOpenRenewSubscriptionModal = async (student) => {
             // recargo, en vez de tener que adivinarlo. Sólo para pagos
             // viejos que no tienen el campo caemos a la heurística anterior.
             if (typeof paymentDoc.surchargeApplied === 'boolean') {
-                return paymentDoc.surchargeApplied ? Math.round(amount / LATE_SURCHARGE_RATE) : amount;
+                // Si el pago guardó con qué recargo se cobró, se usa ese (por si el
+                // porcentaje cambió después en la configuración).
+                const rate = Number(paymentDoc.surchargeRate) > 1 ? Number(paymentDoc.surchargeRate) : getLateSurchargeRate();
+                return paymentDoc.surchargeApplied ? Math.round(amount / rate) : amount;
             }
             const raw = paymentDoc.paidAt || paymentDoc.paymentDate || paymentDoc.fechaPago;
             let day = null;
@@ -1392,8 +1401,8 @@ const handleOpenRenewSubscriptionModal = async (student) => {
                 else if (typeof raw === 'object' && typeof raw.seconds === 'number') day = new Date(raw.seconds * 1000).getDate();
                 else if (raw) day = new Date(raw).getDate();
             } catch {}
-            if (day === null || day < 9) return amount;
-            const base = amount / LATE_SURCHARGE_RATE;
+            if (day === null || day < getLateSurchargeDay()) return amount;
+            const base = amount / getLateSurchargeRate();
             const roundedBase = Math.round(base);
             // Si sacándole el 10% da un número redondo, asumimos que sí tenía recargo
             if (Math.abs(base - roundedBase) < 0.5 && roundedBase % 100 === 0) return roundedBase;
@@ -1430,7 +1439,7 @@ const handleOpenRenewSubscriptionModal = async (student) => {
             const nextPeriodMonth = labelDate.toLocaleDateString('es-ES', { month: 'long' });
             const nextPeriodYear = labelDate.getFullYear();
             const label = `${nextPeriodMonth} de ${nextPeriodYear}`;
-            return { formattedLabel: label.charAt(0).toUpperCase() + label.slice(1), isDecember: nextPeriodMonth.toLowerCase() === 'diciembre' };
+            return { formattedLabel: label.charAt(0).toUpperCase() + label.slice(1), isDecember: (labelDate.getMonth() + 1) === getBusinessRules().matriculaMonth };
         };
 
         const packagesToRenew = [];
@@ -1439,7 +1448,7 @@ const handleOpenRenewSubscriptionModal = async (student) => {
             let amountForRenewal = await getPaymentAmountForSlot(slot);
             let matricula = 0;
             if (isDecember && amountForRenewal > 0) {
-                matricula = Math.round(amountForRenewal * 0.50);
+                matricula = Math.round(amountForRenewal * getBusinessRules().matriculaPercent / 100);
                 amountForRenewal += matricula;
                 showMessage(`¡Se incluyó la Matrícula Anual! (${formattedLabel})`, 'info');
             }
@@ -1864,6 +1873,10 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
                       <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M14 8h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
                       Optimizar fotos
                     </button>
+                    <button onClick={() => setShowSettingsModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
+                      <span className="w-4 h-4 flex-shrink-0 text-center leading-4">⚙️</span>
+                      Configuración
+                    </button>
                   </div>
 
                 </nav>
@@ -2015,6 +2028,7 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
           { label: 'Packs de ejercicios', icon: '📦', action: () => { setShowExercisePacksModal(true); setShowMobileMoreMenu(false); } },
           { label: 'Backup', icon: '💾', action: () => { setShowBackupRestoreModal(true); setShowMobileMoreMenu(false); } },
           { label: 'Optimizar fotos', icon: '🖼️', action: () => { setShowOptimizePhotosModal(true); setShowMobileMoreMenu(false); } },
+          { label: 'Configuración', icon: '⚙️', action: () => { setShowSettingsModal(true); setShowMobileMoreMenu(false); } },
         ].map(item => (
           <button key={item.label} onClick={item.action}
             className="flex flex-col items-center gap-2 p-3 rounded-xl bg-gray-50 hover:bg-rose-50 active:bg-rose-100 border border-gray-200 transition">
@@ -2574,6 +2588,7 @@ size="full"
 {showExercisePacksModal && (
   <ExercisePacksManager db={db} appId={appId} onClose={() => setShowExercisePacksModal(false)} />
 )}
+<SettingsModal isOpen={showSettingsModal} onClose={() => setShowSettingsModal(false)} db={db} appId={appId} showMessage={showMessage} />
 
               </div>{/* fin flex-1 min-w-0 */}
 

@@ -3,6 +3,7 @@ import { formatMoneyAr } from '../utils/money.js';
 import { getInitials } from '../utils/studentHelpers.js';
 import { isValidArgWhatsappNumber, buildWhatsappLink } from '../utils/whatsapp.js';
 import { getLocalToday } from '../utils/dateHelpers.js';
+import { surchargePct } from '../utils/businessRules.js';
 
 const WaIcon = () => (
   <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -190,7 +191,7 @@ export function StudentListModal({ isOpen, onClose, students = [], onOpenStudent
                         {hasDebt && (
                           <span className="text-[11px] font-bold text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded-full flex-shrink-0">
                             {formatMoneyAr(debt)}
-                            {s.aplicaRecargo && <span className="ml-0.5 opacity-70">+10%</span>}
+                            {s.aplicaRecargo && <span className="ml-0.5 opacity-70">+{surchargePct()}%</span>}
                           </span>
                         )}
                         {!hasDebt && !s.isArchived && (

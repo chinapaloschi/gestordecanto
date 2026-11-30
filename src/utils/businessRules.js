@@ -1,0 +1,73 @@
+// Reglas de cobro del estudio, configurables desde el panel
+// (Configuración → Reglas de cobro). Antes estaban fijas en el código en
+// varios lugares (10% / día 9 / matrícula 50% en diciembre / 45 días).
+//
+// Se guardan en artifacts/{appId}/settings/business. El portal del alumno
+// también las lee, para calcular el recargo igual que el panel.
+//
+// Los valores viven en una variable del módulo (no sólo en estado de React)
+// porque las funciones de cálculo (utils/lateSurcharge.js) se llaman desde
+// muchos componentes; useBusinessRules() los mantiene al día y fuerza el
+// re-render de quien lo use.
+import { useEffect, useState } from 'react';
+import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
+
+export const DEFAULT_BUSINESS_RULES = Object.freeze({
+  lateSurchargePercent: 10, // % de recargo por mora
+  lateSurchargeDay: 9,      // desde qué día del mes corre el recargo
+  matriculaPercent: 50,     // % de la cuota que se cobra como matrícula
+  matriculaMonth: 12,       // mes (1-12) cuya renovación incluye matrícula
+  renewalWindowDays: 45,    // días hacia atrás para considerar un abono activo
+});
+
+const LIMITS = {
+  lateSurchargePercent: [0, 100],
+  lateSurchargeDay: [1, 28],
+  matriculaPercent: [0, 200],
+  matriculaMonth: [1, 12],
+  renewalWindowDays: [7, 365],
+};
+
+export function sanitizeBusinessRules(raw) {
+  const out = { ...DEFAULT_BUSINESS_RULES };
+  for (const key of Object.keys(DEFAULT_BUSINESS_RULES)) {
+    const n = Number(raw?.[key]);
+    if (!Number.isFinite(n)) continue;
+    const [min, max] = LIMITS[key];
+    out[key] = Math.min(max, Math.max(min, Math.round(n)));
+  }
+  return out;
+}
+
+let current = { ...DEFAULT_BUSINESS_RULES };
+
+export function getBusinessRules() { return current; }
+export function setBusinessRules(raw) { current = sanitizeBusinessRules(raw); return current; }
+
+export const businessRulesDocRef = (db, appId) => doc(db, `artifacts/${appId}/settings/business`);
+
+export function useBusinessRules(db, appId) {
+  const [rules, setRules] = useState(current);
+  useEffect(() => {
+    if (!db || !appId) return;
+    const unsub = onSnapshot(businessRulesDocRef(db, appId),
+      (snap) => setRules(setBusinessRules(snap.exists() ? snap.data() : {})),
+      () => {} // si no se puede leer, quedan los valores por defecto
+    );
+    return unsub;
+  }, [db, appId]);
+  return rules;
+}
+
+export async function saveBusinessRules(db, appId, raw) {
+  const clean = sanitizeBusinessRules(raw);
+  await setDoc(businessRulesDocRef(db, appId), { ...clean, updatedAt: serverTimestamp() }, { merge: true });
+  setBusinessRules(clean);
+  return clean;
+}
+
+// Atajos para textos en pantalla.
+export const surchargePct = () => current.lateSurchargePercent;
+export const surchargeDay = () => current.lateSurchargeDay;
+export const matriculaPct = () => current.matriculaPercent;
+export const MONTHS_ES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];

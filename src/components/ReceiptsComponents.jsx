@@ -5,7 +5,7 @@ import { Modal, ModalHeader } from './Modal.jsx';
 import { IconReceipt, IconTrash } from './Icons.jsx';
 
 import { updateReceiptStatus, markStudentReceiptsAsSeen } from '../utils/authHelpers.js';
-import { withSurcharge } from '../utils/lateSurcharge.js';
+import { withSurcharge, getLateSurchargeRate } from '../utils/lateSurcharge.js';
 import { useStudentReceipts } from '../hooks/useStudentReceipts.js';
 import { ocrAmountFromImage } from '../utils/receiptOcr.js';
 export const FileTypeIcon = ({ mime = '', filename = '' }) => {
@@ -517,6 +517,7 @@ const [displayDebt, setDisplayDebt] = React.useState(student?.pendingBalance || 
         batch.update(d.ref, {
           isPaidForPackage: true, status: 'paid', amount,
           paymentDate: refDate, paidAt: refDate, paidVia: 'comprobante', surchargeApplied: applies,
+          surchargeRate: applies ? getLateSurchargeRate() : null,
         });
         if (pkg.associatedClassIds?.length) {
           pkg.associatedClassIds.forEach(id => batch.update(doc(db, `artifacts/${appId}/scheduledClasses`, id), { isPaid: true }));

@@ -10,6 +10,7 @@ import { getLocalToday, toLocalYYYYMMDD, generateTimeOptions } from '../utils/da
 import { cancelScheduledClass, hardDeleteScheduledClass, hardDeleteUnpaidMonthlyPackage } from '../utils/classActions.js';
 import { usePricing, getTariff } from '../hooks/usePricing.js';
 import { buildWhatsappLink } from '../utils/whatsapp.js';
+import { matriculaPct } from '../utils/businessRules.js';
 const fldLabel = 'block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5';
 const fldInput = 'w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 transition bg-white';
 
@@ -338,7 +339,7 @@ export function MonthlyClassFields({
     const conflictCount = previewDates.filter(d => d.hasConflict && !d.isBlocked).length;
 
     const baseVal      = Number(monthlyAmount) || 0;
-    const matriculaVal = Math.round(baseVal * 0.50);
+    const matriculaVal = Math.round(baseVal * matriculaPct() / 100);
     const totalVal     = baseVal + matriculaVal;
 
     const formatDay = (dateStr) => {
@@ -452,7 +453,7 @@ export function MonthlyClassFields({
                         <input type="checkbox" checked={includeMatricula} onChange={e => setIncludeMatricula(e.target.checked)}
                             className="h-4 w-4 text-rose-600 rounded"/>
                         <div>
-                            <p className="text-sm font-semibold text-gray-800">Incluir Matrícula Anual (+50%)</p>
+                            <p className="text-sm font-semibold text-gray-800">Incluir Matrícula Anual (+{matriculaPct()}%)</p>
                             <p className="text-xs text-gray-500">Se suma la mitad del abono al total</p>
                         </div>
                     </label>
@@ -463,7 +464,7 @@ export function MonthlyClassFields({
                             {includeMatricula ? (
                                 <>
                                     <div className="flex justify-between text-gray-600"><span>Abono base</span><span className="font-semibold">${new Intl.NumberFormat('es-AR').format(baseVal)}</span></div>
-                                    <div className="flex justify-between text-amber-700"><span>Matrícula (50%)</span><span className="font-semibold">+ ${new Intl.NumberFormat('es-AR').format(matriculaVal)}</span></div>
+                                    <div className="flex justify-between text-amber-700"><span>Matrícula ({matriculaPct()}%)</span><span className="font-semibold">+ ${new Intl.NumberFormat('es-AR').format(matriculaVal)}</span></div>
                                     <div className="flex justify-between font-black text-base text-amber-900 border-t border-amber-200 mt-1 pt-1"><span>Total a cobrar</span><span>${new Intl.NumberFormat('es-AR').format(totalVal)}</span></div>
                                 </>
                             ) : (
@@ -953,7 +954,7 @@ export const ScheduleClassForm = ({ db, userId, appId, showMessage, onClose, edi
                 // ✅ CÁLCULO DE LA MATRÍCULA
                 let finalAmount = Number(monthlyAmount);
                 if (includeMatricula) {
-                    const matricula = Math.round(finalAmount * 0.50);
+                    const matricula = Math.round(finalAmount * matriculaPct() / 100);
                     finalAmount = finalAmount + matricula;
                 }
 

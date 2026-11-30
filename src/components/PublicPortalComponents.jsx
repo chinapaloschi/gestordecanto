@@ -17,6 +17,7 @@ import { ROUTES } from '../constants.js';
 import { dataUrlToFile, generateQrWithLogo, generateComposedTicketImage } from '../utils/ticketQr.js';
 import { exportPaymentPDF, sharePayment } from '../utils/paymentPDF.js';
 import { getLocalToday } from '../utils/dateHelpers.js';
+import { surchargePct } from '../utils/businessRules.js';
 // ▼▼▼ REEMPLAZÁ TU COMPONENTE PublicTicketsSection ENTERO CON ESTA VERSIÓN ▼▼▼
 export const PublicTicketsSection = ({ db, appId, student }) => {
   const [tickets, setTickets] = React.useState([]);
@@ -631,7 +632,7 @@ export const PublicPaymentsList = ({ db, appId, student }) => {
                       <p className="text-xs text-blue-600 font-semibold mt-0.5">Cubre {periodLabel(selectedPayment.periodStartDate, selectedPayment.date)}</p>
                     )}
                     {selectedPayment.surchargeApplied && (
-                      <p className="text-xs text-amber-600 font-semibold mt-0.5">Incluye 10% de recargo por mora</p>
+                      <p className="text-xs text-amber-600 font-semibold mt-0.5">Incluye {surchargePct()}% de recargo por mora</p>
                     )}
                 </div>
                 <p className="font-extrabold text-2xl text-rose-600">

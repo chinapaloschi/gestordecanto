@@ -5,7 +5,8 @@ import { MoneyInput } from './MoneyInput.jsx';
 import { FacturaModal } from './FacturaModal.jsx';
 import { PostPaymentActionsModal } from './PostPaymentActionsModal.jsx';
 import { formatMoneyAr } from '../utils/money.js';
-import { surchargeApplies, withSurcharge } from '../utils/lateSurcharge.js';
+import { surchargeApplies, withSurcharge, getLateSurchargeRate } from '../utils/lateSurcharge.js';
+import { surchargePct } from '../utils/businessRules.js';
 import { formatDateToDDMMYYYY, mapClassTypeToSpanish } from '../utils/classHelpers.js';
 
 const PAYMENT_METHODS = [
@@ -158,6 +159,7 @@ export const MarkPaymentForm = ({
           isPaidForPackage: true, paymentDate: paymentDateObj, amount: parsedAmount,
           paidAt: paymentDateObj, status: 'paid', updatedAt: new Date(),
           paidVia: paymentMethod, surchargeApplied: totalConRecargo.aplicaRecargo,
+          surchargeRate: totalConRecargo.aplicaRecargo ? getLateSurchargeRate() : null,
           // NO se sobreescribe paymentMethod para preservar 'monthly_package_payment'
         });
         for (const classId of selectedItem.data.associatedClassIds) {
@@ -169,6 +171,7 @@ export const MarkPaymentForm = ({
           paidAt: paymentDateObj, status: 'paid', updatedAt: new Date(),
           paymentMethod: 'abono_flexible',
           paidVia: paymentMethod, surchargeApplied: totalConRecargo.aplicaRecargo,
+          surchargeRate: totalConRecargo.aplicaRecargo ? getLateSurchargeRate() : null,
         });
       }
       await batch.commit();
@@ -229,7 +232,7 @@ export const MarkPaymentForm = ({
             <div className="mt-3 flex items-center gap-2 bg-amber-400/30 border border-amber-300/50 rounded-xl px-3 py-2">
               <span className="text-amber-200 text-lg">⚠️</span>
               <div>
-                <p className="text-amber-100 text-xs font-bold">Se aplica recargo del 10%</p>
+                <p className="text-amber-100 text-xs font-bold">Se aplica recargo del {surchargePct()}%</p>
                 <p className="text-amber-200 text-[10px]">El pago es después del día 8 del mes</p>
               </div>
               <span className="ml-auto text-amber-100 font-black text-sm">+{formatMoneyAr(totalConRecargo.recargo)}</span>
@@ -310,7 +313,7 @@ export const MarkPaymentForm = ({
                             ? 'bg-amber-500 text-white border-amber-500'
                             : 'bg-amber-50 text-amber-700 border-amber-200 hover:border-amber-400'}`}>
                         {formatMoneyAr(totalConRecargo.totalHoy)}
-                        <span className="block text-[9px] font-normal opacity-70">con +10%</span>
+                        <span className="block text-[9px] font-normal opacity-70">con +{surchargePct()}%</span>
                       </button>
                     )}
                   </div>
@@ -344,7 +347,7 @@ export const MarkPaymentForm = ({
                 </div>
                 {totalConRecargo.aplicaRecargo && (
                   <div className="flex justify-between items-center mt-1 text-amber-700">
-                    <span>Recargo +10%</span>
+                    <span>Recargo +{surchargePct()}%</span>
                     <span className="font-semibold">+{formatMoneyAr(totalConRecargo.recargo)}</span>
                   </div>
                 )}
