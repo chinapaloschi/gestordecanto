@@ -31,7 +31,7 @@ service cloud.firestore {
         'expenses', 'expenseCategories', 'extraIncomes',
         'adminTokens', 'reminderLog', 'loginAttempts',
         'fixedPayments', 'fixedPaymentSettings', 'fixedPaymentReminderLog',
-        'scanAccess', 'studentPins'
+        'scanAccess', 'studentPins', 'secureLogins'
       ])
       // Subcolecciones de students que son financieras/privadas — a
       // diferencia de repertoire/receipts (pensadas para que el propio

@@ -346,6 +346,17 @@ function withinWindow(entry, now) {
   return entry && entry.windowStart && (now - entry.windowStart) < LOGIN_WINDOW_MS;
 }
 
+let secureLoginFlagWritten = false;
+async function markSecureLoginAvailable(db, appId) {
+  if (secureLoginFlagWritten) return;
+  const ref = db.doc(`artifacts/${appId}/publicSettings/secureLogin`);
+  const snap = await ref.get();
+  if (!snap.exists || snap.data().available !== true) {
+    await ref.set({ available: true, since: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+  }
+  secureLoginFlagWritten = true;
+}
+
 exports.loginStudent = functions.https.onCall(async (data, context) => {
   const appId = String(data?.appId || "");
   const dni = String(data?.dni || "").replace(/\D/g, "");
@@ -414,6 +425,25 @@ exports.loginStudent = functions.https.onCall(async (data, context) => {
     customToken = await admin.auth().createCustomToken(studentDoc.id, { studentId: studentDoc.id });
   } catch (e) {
     console.error('[loginStudent] createCustomToken falló (no bloquea el login):', e.message);
+  }
+
+  // Fase 1 del plan de protección de datos: registrar quién ya entró con
+  // sesión propia (para saber cuándo se pueden cerrar las reglas) y avisarle
+  // al portal que el servidor ya emite tokens -- recién entonces el portal
+  // les pide a las sesiones viejas que reingresen una vez. Mientras el
+  // permiso IAM falte, customToken es null y no cambia nada.
+  if (customToken) {
+    try {
+      await Promise.all([
+        db.doc(`artifacts/${appId}/secureLogins/${studentDoc.id}`).set({
+          lastAt: admin.firestore.FieldValue.serverTimestamp(),
+          studentName: studentData.name || null,
+        }, { merge: true }),
+        markSecureLoginAvailable(db, appId),
+      ]);
+    } catch (e) {
+      console.warn('[loginStudent] no se pudo registrar el ingreso seguro:', e.message);
+    }
   }
 
   const { pin: _omitPin, ...safeStudentData } = studentData;

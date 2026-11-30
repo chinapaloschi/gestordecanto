@@ -4,7 +4,7 @@ import { collection as fsCollection, doc, getDoc, getDocs, addDoc as fsAddDoc, q
 
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
-import { signInWithCustomToken } from 'firebase/auth';
+import { signInWithCustomToken, signOut, signInAnonymously } from 'firebase/auth';
 
 import { auth } from '../firebaseConfig.js';
 
@@ -203,6 +203,7 @@ export const PublicCheckInViewPIN = ({ db, forcedStudent = null, forcedAppId = n
   // notificaciones push a nombre del alumno.
   const [student, setStudent] = React.useState(() => forcedStudent || null);
   const [pendingAutoStudent, setPendingAutoStudent] = React.useState(null);
+  const [secureNotice, setSecureNotice] = React.useState('');
   const [autoLoginChecked, setAutoLoginChecked] = React.useState(() => !!forcedStudent);
 
   // Antes esto usaba la hora local cruda del dispositivo (new Date().getDate()
@@ -702,7 +703,29 @@ const getCurrentWeekRange = () => {
     if (!savedId) return;
     (async () => {
       try {
+        // Sesión propia del alumno (token firmado por loginStudent): el uid
+        // de Firebase Auth es el id del alumno. Si este celu todavía tiene la
+        // sesión vieja (anónima) y el servidor ya emite tokens, se le pide
+        // reingresar UNA vez -- con el DNI ya completado -- para pasar a la
+        // sesión propia. Si el servidor todavía no emite tokens, todo sigue
+        // como antes. Ver "Plan: proteger los datos de los alumnos".
+        const currentUser = await waitForAuthReady().catch(() => null);
+        const hasOwnSession = !!currentUser && !currentUser.isAnonymous && currentUser.uid === savedId;
+        let mustReauth = false;
+        if (!hasOwnSession) {
+          try {
+            const flag = await getDoc(doc(db, `artifacts/${appId}/publicSettings/secureLogin`));
+            mustReauth = flag.exists() && flag.data()?.available === true;
+          } catch { mustReauth = false; }
+        }
         const snap = await getDoc(doc(db, `artifacts/${appId}/students`, savedId));
+        if (mustReauth) {
+          if (snap.exists() && snap.data()?.isArchived !== true && snap.data()?.dni) {
+            setDniInput(String(snap.data().dni));
+          }
+          setSecureNotice('Por seguridad, tocá "Continuar" para volver a entrar. Es una sola vez.');
+          return;
+        }
         // Si el alumno fue archivado (o el registro ya no existe) desde que
         // este celular guardó la sesión, el auto-login lo llevaba igual a
         // esa ficha vieja/congelada — mostrando datos de pago desactualizados
@@ -732,15 +755,29 @@ const getCurrentWeekRange = () => {
     }).catch(() => {});
   };
 
+  // Al cambiar de alumno en el mismo celu, la sesión propia del anterior no
+  // tiene que quedar activa: se cierra y se vuelve a una anónima.
+  const resetToAnonymousSession = async () => {
+    try {
+      if (auth.currentUser && !auth.currentUser.isAnonymous) {
+        await signOut(auth);
+        await signInAnonymously(auth);
+      }
+    } catch (e) { console.warn('No se pudo cerrar la sesión del alumno:', e); }
+  };
+
   const rejectAutoStudent = () => {
     try { localStorage.removeItem(STUDENT_SESSION_KEY); } catch {}
     setPendingAutoStudent(null);
+    resetToAnonymousSession();
   };
 
 
 
   const cambiarUsuario = () => {
     try { localStorage.removeItem(STUDENT_SESSION_KEY); } catch {}
+    resetToAnonymousSession();
+    setSecureNotice('');
     setStudent(null);
     setDniInput('');
     setPinInput('');
@@ -781,6 +818,7 @@ const getCurrentWeekRange = () => {
           catch (e) { console.error('No se pudo atar la sesión al alumno:', e); }
         }
 
+        setSecureNotice('');
         setStudent(studentData);
         setStatus({ step: 'confirm', msg: 'Hacé clic en la clase de hoy para marcar tu presente.' });
         try { localStorage.setItem(STUDENT_SESSION_KEY, studentData.id); } catch {}
@@ -1481,6 +1519,9 @@ const renderCalendarGrid = () => {
                       className="w-full px-4 py-3.5 rounded-2xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-rose-400 focus:ring-2 focus:ring-rose-100 outline-none text-gray-900 font-medium transition text-xl text-center tracking-[0.5em]"
                     />
                   </div>
+                )}
+                {secureNotice && !status?.msg && (
+                  <p className="text-rose-700 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2 text-sm font-medium">{secureNotice}</p>
                 )}
                 {status?.msg && status.msg !== 'Completá tu DNI para ingresar.' && (
                   <p className="text-red-500 text-sm font-medium">{status.msg}</p>
