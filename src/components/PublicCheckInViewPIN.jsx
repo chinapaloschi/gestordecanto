@@ -58,7 +58,7 @@ import { FCM_VAPID_KEY } from '../constants.js';
 
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { UpdateBanner } from './UpdateBanner.jsx';
-import { surchargePct, matriculaPct, useBusinessRules } from '../utils/businessRules.js';
+import { surchargePct, matriculaPct, matriculaIsManual, getBusinessRules, useBusinessRules } from '../utils/businessRules.js';
 
 // Mismo huso horario que usa confirmAttendance del lado del servidor
 // (functions/index.js) — evita que "hoy" difiera entre cliente y servidor
@@ -1795,7 +1795,7 @@ const renderCalendarGrid = () => {
                 student={student}
                 showMessage={showToast}
               />
-              {new Date().getMonth() === 11 && (
+              {!matriculaIsManual() && new Date().getMonth() + 1 === getBusinessRules().matriculaMonth && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-4">
                   <p className="font-display font-semibold text-amber-900 text-sm">Matrícula Anual</p>
                   <p className="text-xs text-amber-800 mt-1">Para reservar tu vacante del año entrante se abona una matrícula única del {matriculaPct()}% de tu cuota mensual.</p>

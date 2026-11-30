@@ -60,13 +60,14 @@ export const SettingsModal = ({ isOpen, onClose, db, appId, showMessage }) => {
 
           <div className="mt-4 p-4 bg-white rounded-2xl border border-gray-200">
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Matrícula anual</p>
-            <Row title="Porcentaje de la cuota" help="Se suma a la cuota al renovar el mes elegido abajo.">
+            <Row title="Porcentaje de la cuota" help="Porcentaje de la cuota mensual que se cobra como matrícula.">
               <input type="number" min="0" max="200" value={draft.matriculaPercent} onChange={set('matriculaPercent')} className={inputCls} />
               <span className="text-sm text-gray-500">%</span>
             </Row>
-            <Row title="Mes en que se cobra" help="La renovación de ese mes incluye la matrícula automáticamente.">
+            <Row title="Mes en que se cobra" help={Number(draft.matriculaMonth) === 0 ? "Manual: no se suma sola. La agregás vos al renovar o al agendar." : "La renovación de ese mes incluye la matrícula automáticamente."}>
               <select value={draft.matriculaMonth} onChange={set('matriculaMonth')}
                 className="px-3 py-2 rounded-xl border border-gray-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-rose-300 capitalize">
+                <option value={0}>Manual</option>
                 {MONTHS_ES.map((m, i) => <option key={m} value={i + 1} className="capitalize">{m}</option>)}
               </select>
             </Row>

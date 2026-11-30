@@ -4,6 +4,7 @@ import { MoneyInput } from './MoneyInput.jsx';
 import { formatMoneyAr } from '../utils/money.js';
 import { mapClassTypeToSpanish, daysOfWeekFull } from '../utils/classHelpers.js';
 import { usePricing, getTariff } from '../hooks/usePricing.js';
+import { matriculaPct } from '../utils/businessRules.js';
 
 const PAYMENT_METHODS = [
   { id: 'transferencia', label: 'Transferencia', icon: '🏦' },
@@ -43,6 +44,11 @@ const RenewalCard = ({ pkg, index, onRenew, onDelete, pricing }) => {
   const [payMethod, setPayMethod]   = useState('transferencia');
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting]     = useState(false);
+  // Matrícula agregada a mano (cuando no se sumó sola por configuración).
+  const [addMatricula, setAddMatricula] = useState(false);
+  const canAddMatricula = !(pkg.isDecemberRenewal && pkg.matricula > 0);
+  const manualMatricula = addMatricula && canAddMatricula ? Math.round((Number(newAmount) || 0) * matriculaPct() / 100) : 0;
+  const totalToCharge   = (Number(newAmount) || 0) + manualMatricula;
 
   const quickOptions = [
     { label: 'Sin cambio',    value: prevAmount },
@@ -60,7 +66,7 @@ const RenewalCard = ({ pkg, index, onRenew, onDelete, pricing }) => {
   const handleConfirm = async () => {
     setConfirming(true);
     try {
-      await onRenew(pkg, newAmount, payMethod);
+      await onRenew(pkg, totalToCharge, payMethod);
     } finally {
       setConfirming(false);
     }
@@ -181,6 +187,17 @@ const RenewalCard = ({ pkg, index, onRenew, onDelete, pricing }) => {
           )}
         </div>
 
+        {/* Matrícula manual */}
+        {canAddMatricula && (
+          <label className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 bg-white cursor-pointer hover:border-amber-300 transition">
+            <input type="checkbox" checked={addMatricula} onChange={e => setAddMatricula(e.target.checked)} className="w-4 h-4 accent-amber-500" />
+            <span className="flex-1">
+              <span className="block text-sm font-semibold text-gray-800">Sumar matrícula ({matriculaPct()}%)</span>
+              {addMatricula && <span className="block text-xs text-amber-700">+ {formatMoneyAr(manualMatricula)} sobre la cuota</span>}
+            </span>
+          </label>
+        )}
+
         {/* Método de pago */}
         <div>
           <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Método de pago</p>
@@ -200,9 +217,9 @@ const RenewalCard = ({ pkg, index, onRenew, onDelete, pricing }) => {
 
         {/* Resumen final */}
         <div className={`flex items-center justify-between p-3 rounded-xl font-bold
-          ${pkg.isDecemberRenewal && pkg.matricula > 0 ? 'bg-amber-50 border border-amber-200' : 'bg-violet-50 border border-violet-100'}`}>
+          ${(pkg.isDecemberRenewal && pkg.matricula > 0) || manualMatricula > 0 ? 'bg-amber-50 border border-amber-200' : 'bg-violet-50 border border-violet-100'}`}>
           <span className="text-sm text-gray-700">Total a cobrar</span>
-          <span className="text-lg text-violet-800">{formatMoneyAr(newAmount)}</span>
+          <span className="text-lg text-violet-800">{formatMoneyAr(totalToCharge)}</span>
         </div>
 
         {/* Botón confirmar */}

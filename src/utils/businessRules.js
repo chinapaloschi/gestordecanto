@@ -16,7 +16,7 @@ export const DEFAULT_BUSINESS_RULES = Object.freeze({
   lateSurchargePercent: 10, // % de recargo por mora
   lateSurchargeDay: 9,      // desde qué día del mes corre el recargo
   matriculaPercent: 50,     // % de la cuota que se cobra como matrícula
-  matriculaMonth: 12,       // mes (1-12) cuya renovación incluye matrícula
+  matriculaMonth: 12,       // mes (1-12) cuya renovación incluye matrícula; 0 = manual (nunca se suma sola)
   renewalWindowDays: 45,    // días hacia atrás para considerar un abono activo
 });
 
@@ -24,7 +24,7 @@ const LIMITS = {
   lateSurchargePercent: [0, 100],
   lateSurchargeDay: [1, 28],
   matriculaPercent: [0, 200],
-  matriculaMonth: [1, 12],
+  matriculaMonth: [0, 12],
   renewalWindowDays: [7, 365],
 };
 
@@ -70,4 +70,5 @@ export async function saveBusinessRules(db, appId, raw) {
 export const surchargePct = () => current.lateSurchargePercent;
 export const surchargeDay = () => current.lateSurchargeDay;
 export const matriculaPct = () => current.matriculaPercent;
+export const matriculaIsManual = () => current.matriculaMonth === 0;
 export const MONTHS_ES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
