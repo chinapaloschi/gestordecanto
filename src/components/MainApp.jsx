@@ -1263,6 +1263,11 @@ const calendarStripeStyles = `
 //    se usa como aproximación el pago más reciente del alumno en general.
 const RENEWAL_ACTIVE_WINDOW_DAYS = 45;
 
+// Clave estable (y válida como nombre de campo de Firestore) para un horario
+// de abono: tipo + día de semana + hora de inicio.
+const renewalSlotKey = (slot) =>
+    `${slot.classType}_${slot.dayOfWeek}_${slot.startTime}`.replace(/[^A-Za-z0-9_]/g, '_');
+
 const handleOpenRenewSubscriptionModal = async (student) => {
     try {
         const studentClasses = (Array.isArray(scheduledClasses) ? scheduledClasses : [])
@@ -1283,13 +1288,28 @@ const handleOpenRenewSubscriptionModal = async (student) => {
         const now = new Date();
         const cutoffMs = now.getTime() - RENEWAL_ACTIVE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
+        // Abonos que se quitaron a mano de la renovación (botón 🗑 del
+        // modal). Se guarda la fecha de la última clase que tenía el horario
+        // al momento de quitarlo: mientras no se agenden clases nuevas en ese
+        // horario, no vuelve a aparecer. Se lee fresco del doc del alumno
+        // porque el objeto `student` que llega acá puede estar desactualizado.
+        let dismissedSlots = student.renewalDismissed || {};
+        try {
+            const stSnap = await getDoc(doc(db, `artifacts/${appId}/students/${student.id}`));
+            if (stSnap.exists()) dismissedSlots = stSnap.data().renewalDismissed || {};
+        } catch (e) { console.warn('No se pudo leer renewalDismissed', e); }
+
         const activeSlots = Array.from(slotMap.values())
             .map(slot => {
                 const sorted = [...slot.classes].sort((a, b) => a.classDate.localeCompare(b.classDate));
                 const lastClass = sorted[sorted.length - 1];
                 return { ...slot, lastClassDate: lastClass.classDate, topicLink: lastClass.topicLink || null };
             })
-            .filter(slot => new Date(slot.lastClassDate + 'T12:00:00').getTime() >= cutoffMs);
+            .filter(slot => new Date(slot.lastClassDate + 'T12:00:00').getTime() >= cutoffMs)
+            .filter(slot => {
+                const dismissedUpTo = dismissedSlots[renewalSlotKey(slot)];
+                return !(dismissedUpTo && slot.lastClassDate <= dismissedUpTo);
+            });
 
         if (activeSlots.length === 0) {
             alert(`Este alumno no tiene ninguna clase agendada en los últimos ${RENEWAL_ACTIVE_WINDOW_DAYS} días, así que no hay ningún abono activo para renovar.\n\nUsá "Programar" para armarle uno nuevo.`);
@@ -1413,29 +1433,26 @@ const handleOpenRenewSubscriptionModal = async (student) => {
 };
 
 const handleDeleteRenewalPackage = async (student, pkg) => {
-    if (!window.confirm(`¿Eliminar el abono "${mapClassTypeToSpanish ? mapClassTypeToSpanish(pkg.classType) : pkg.classType} ${pkg.startTime}" del historial de renovación?\n\nSe eliminarán todos los registros de pago de ese horario para este alumno. Los pagos pasados no se podrán recuperar.`)) return;
+    if (!student?.id) return;
+    const label = `${mapClassTypeToSpanish ? mapClassTypeToSpanish(pkg.classType) : pkg.classType} ${pkg.startTime}`;
+    if (!window.confirm(`¿Quitar el abono "${label}" de la renovación?\n\nNo se borran pagos ni clases. Si más adelante le agendás clases nuevas en ese horario, el abono vuelve a aparecer para renovar.`)) return;
     try {
-        const q = query(
-            fsCollection(db, `artifacts/${appId}/payments`),
-            where('studentId', '==', student.id),
-            where('paymentMethod', '==', 'monthly_package_payment'),
-            where('classType', '==', pkg.classType),
-            where('dayOfWeek', '==', pkg.dayOfWeek),
-            where('startTime', '==', pkg.startTime),
-        );
-        const snap = await getDocs(q);
-        const batch = writeBatch(db);
-        snap.docs.forEach(d => batch.delete(d.ref));
-        await batch.commit();
+        // Antes se borraban los pagos de ese horario, pero el modal arma la
+        // lista a partir de las clases agendadas (no de los pagos), así que
+        // el abono reaparecía al reabrir y además se perdía historial de
+        // pagos. Ahora se marca el horario como descartado en el alumno.
+        await updateDoc(doc(db, `artifacts/${appId}/students/${student.id}`), {
+            [`renewalDismissed.${renewalSlotKey(pkg)}`]: pkg.periodEndDate,
+        });
         setRenewalData(prev => prev ? ({
             ...prev,
             packages: prev.packages.filter(p =>
                 !(p.classType === pkg.classType && p.dayOfWeek === pkg.dayOfWeek && p.startTime === pkg.startTime)
             )
         }) : prev);
-        showMessage('Abono eliminado del historial.', 'success');
+        showMessage('Abono quitado de la renovación.', 'success');
     } catch (e) {
-        showMessage('Error al eliminar: ' + e.message, 'error');
+        showMessage('Error al quitar el abono: ' + e.message, 'error');
     }
 };
 

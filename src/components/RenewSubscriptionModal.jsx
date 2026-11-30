@@ -95,7 +95,7 @@ const RenewalCard = ({ pkg, index, onRenew, onDelete, pricing }) => {
             <button
               onClick={handleDelete}
               disabled={deleting}
-              title="Eliminar este abono del historial"
+              title="Quitar este abono de la renovación"
               className="w-7 h-7 flex items-center justify-center rounded-lg bg-white/15 hover:bg-red-500 text-white transition disabled:opacity-50"
             >
               {deleting
