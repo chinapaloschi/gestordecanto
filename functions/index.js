@@ -384,9 +384,13 @@ exports.loginStudent = functions.https.onCall(async (data, context) => {
   const studentData = studentDoc.data() || {};
   assertC(studentData.isArchived !== true, "DNI no encontrado.");
 
-  if (studentData.pin) {
+  // El PIN vive en studentPins/{id} (privado). Mientras dure la migración
+  // también se acepta el campo viejo `pin` del doc del alumno.
+  const pinSnap = await db.doc(`artifacts/${appId}/studentPins/${studentDoc.id}`).get();
+  const storedPin = (pinSnap.exists && pinSnap.data().pin) || studentData.pin || null;
+  if (storedPin) {
     assertC(pin.length === 4, "PIN_REQUIRED");
-    assertC(pin === String(studentData.pin), "PIN incorrecto.");
+    assertC(pin === String(storedPin), "PIN incorrecto.");
   }
 
   // Login correcto: resetear el contador de intentos por DNI.

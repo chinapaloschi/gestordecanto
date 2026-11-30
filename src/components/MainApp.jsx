@@ -1,6 +1,6 @@
 ﻿import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 
-import { collection as fsCollection, collectionGroup, doc, getDoc, getDocs, addDoc as fsAddDoc, updateDoc, deleteDoc, query, where, orderBy, onSnapshot, writeBatch, serverTimestamp, getFirestore, limit } from 'firebase/firestore';
+import { collection as fsCollection, collectionGroup, doc, getDoc, getDocs, addDoc as fsAddDoc, updateDoc, deleteDoc, query, where, orderBy, onSnapshot, writeBatch, serverTimestamp, getFirestore, limit, deleteField } from 'firebase/firestore';
 
 import { ref as stRef, getDownloadURL, listAll, getMetadata, deleteObject } from 'firebase/storage';
 
@@ -630,6 +630,43 @@ const closeAddStudentForm = useCallback(() => {
     }, []);
 
 
+
+    // Migración del PIN del portal: si algún alumno todavía tiene el campo
+    // `pin` en su doc (de lectura pública), se pasa a studentPins/{id}
+    // (privado, solo staff + loginStudent) y se borra del doc. Corre sola
+    // al abrir el panel; cuando no queda ninguno, no hace nada. También
+    // cubre el caso de restaurar un backup viejo que traiga el campo.
+    const pinMigrationRunningRef = useRef(false);
+    useEffect(() => {
+        if (!db || !appId || pinMigrationRunningRef.current) return;
+        const pending = (students || []).filter(s => s && Object.prototype.hasOwnProperty.call(s, 'pin'));
+        if (pending.length === 0) return;
+        pinMigrationRunningRef.current = true;
+        (async () => {
+            try {
+                for (let i = 0; i < pending.length; i += 200) {
+                    const batch = writeBatch(db);
+                    for (const st of pending.slice(i, i + 200)) {
+                        if (st.pin) {
+                            const pinRef = doc(db, `artifacts/${appId}/studentPins/${st.id}`);
+                            // Si ya hay un PIN privado (más nuevo), no se pisa.
+                            const existing = await getDoc(pinRef).catch(() => null);
+                            if (!existing || !existing.exists()) {
+                                batch.set(pinRef, { pin: String(st.pin), migratedAt: serverTimestamp() });
+                            }
+                        }
+                        batch.update(doc(db, `artifacts/${appId}/students/${st.id}`), { pin: deleteField() });
+                    }
+                    await batch.commit();
+                }
+                console.info(`[pin-migration] ${pending.length} alumno(s) migrados a studentPins`);
+            } catch (e) {
+                console.error('[pin-migration] error', e);
+            } finally {
+                pinMigrationRunningRef.current = false;
+            }
+        })();
+    }, [db, appId, students]);
 
     // Listeners de Firestore — colecciones con límite de fecha para reducir datos en memoria
     useEffect(() => {

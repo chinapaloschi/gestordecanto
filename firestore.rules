@@ -31,7 +31,7 @@ service cloud.firestore {
         'expenses', 'expenseCategories', 'extraIncomes',
         'adminTokens', 'reminderLog', 'loginAttempts',
         'fixedPayments', 'fixedPaymentSettings', 'fixedPaymentReminderLog',
-        'scanAccess'
+        'scanAccess', 'studentPins'
       ])
       // Subcolecciones de students que son financieras/privadas — a
       // diferencia de repertoire/receipts (pensadas para que el propio
@@ -228,6 +228,13 @@ service cloud.firestore {
     // PIN de acceso a la página de escaneo standalone (no-admin). Nunca
     // legible por clientes públicos: se verifica server-side vía la
     // Cloud Function verifyScanPin (Admin SDK, ignora estas reglas).
+    // PIN del portal de cada alumno. Antes vivía en el doc del alumno, que
+    // es de lectura pública: cualquiera podía leerlo. Solo lo usan staff y
+    // la función loginStudent (Admin SDK).
+    match /artifacts/{appId}/studentPins/{studentId} {
+      allow read, write: if isStaff();
+    }
+
     match /artifacts/{appId}/scanAccess/{docId} {
       allow read, write: if isStaff();
     }

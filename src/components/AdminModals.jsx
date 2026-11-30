@@ -557,7 +557,7 @@ const BACKUP_TOP_LEVEL_COLLECTIONS = [
     'expenseCategories', 'blockedSlots', 'events',
     'trialRequests', 'adminTokens', 'reminderLog', 'availableSlots',
     'exercisePacks', 'lenceriaStock', 'lenceriaVentas', 'massEvents',
-    'publicMessages', 'settings',
+    'publicMessages', 'settings', 'studentPins',
     // Agregadas: confirmAttendance (check-in del portal) escribe acá, y
     // Servicios Fijos + el PIN de la página de escaneo no estaban cubiertos.
     'attendance', 'fixedPayments', 'fixedPaymentSettings',
