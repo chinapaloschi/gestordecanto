@@ -1358,8 +1358,18 @@ const handleOpenRenewSubscriptionModal = async (student) => {
         };
 
         const buildPeriodLabel = (lastClassDate) => {
-            const labelDate = new Date(lastClassDate + 'T12:00:00');
-            labelDate.setDate(labelDate.getDate() + 5);
+            // Mes siguiente al de la última clase real, calculado por mes/año
+            // -- no sumando una cantidad fija de días. La última clase de un
+            // abono no siempre cae cerca de fin de mes (ej. el último martes
+            // de noviembre cae el 24), así que +5 días podía quedarse en el
+            // mismo mes en vez de cruzar al que sigue: el modal de
+            // renovación mostraba "Noviembre" (con fechas ya pasadas) cuando
+            // en realidad correspondía "Diciembre". Mismo criterio que ya
+            // usa handleRenewSelectedSubscription para generar las clases de
+            // verdad -- antes esa función calculaba bien el mes real pero el
+            // modal de preview seguía mostrando el mes equivocado.
+            const d = new Date(lastClassDate + 'T12:00:00');
+            const labelDate = new Date(d.getFullYear(), d.getMonth() + 1, 1);
             const nextPeriodMonth = labelDate.toLocaleDateString('es-ES', { month: 'long' });
             const nextPeriodYear = labelDate.getFullYear();
             const label = `${nextPeriodMonth} de ${nextPeriodYear}`;
