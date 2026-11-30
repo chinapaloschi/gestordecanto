@@ -4,6 +4,7 @@ import { ref as stRef, deleteObject } from 'firebase/storage';
 import { storage } from '../firebaseConfig.js';
 import { Modal } from './Modal.jsx';
 import { getInitials } from '../utils/studentHelpers.js';
+import { useAdminPanelListener } from '../utils/adminEvents.js';
 
 const fmtDate = (ts) => {
   try {
@@ -98,6 +99,7 @@ function StudentVoiceNotesModal({ db, appId, student, isOpen, onClose }) {
 
 export function VoiceNotesCenter({ db, appId, students }) {
   const [open, setOpen] = React.useState(false);
+  useAdminPanelListener('voiceNotes', React.useCallback(() => setOpen(true), []));
   const [student, setStudent] = React.useState(null);
   const [searchTerm, setSearchTerm] = React.useState('');
   const [pendingMap, setPendingMap] = React.useState({});
@@ -140,8 +142,6 @@ export function VoiceNotesCenter({ db, appId, students }) {
 
   return (
     <>
-      {/* Botón oculto — el sidebar lo dispara con querySelector title="Grabaciones" */}
-      <button title="Grabaciones" onClick={() => setOpen(true)} className="hidden" />
 
       <Modal isOpen={open && !student} onClose={handleClose} size="md">
         <div className="flex flex-col" style={{ maxHeight: '80vh' }}>

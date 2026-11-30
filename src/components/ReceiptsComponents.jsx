@@ -8,6 +8,7 @@ import { updateReceiptStatus, markStudentReceiptsAsSeen } from '../utils/authHel
 import { withSurcharge, getLateSurchargeRate } from '../utils/lateSurcharge.js';
 import { useStudentReceipts } from '../hooks/useStudentReceipts.js';
 import { ocrAmountFromImage } from '../utils/receiptOcr.js';
+import { useAdminPanelListener } from '../utils/adminEvents.js';
 export const FileTypeIcon = ({ mime = '', filename = '' }) => {
     const isPdf = mime.includes('pdf') || filename.endsWith('.pdf');
     if (isPdf) {
@@ -798,6 +799,7 @@ const getInitials = (name = '') => {
 
 export function ReceiptsCenter({ db, appId, students }) {
   const [open, setOpen] = React.useState(false);
+  useAdminPanelListener('receipts', React.useCallback(() => setOpen(true), []));
   const [student, setStudent] = React.useState(null);
   const [studentId, setStudentId] = React.useState('');
   const [searchTerm, setSearchTerm] = React.useState('');
@@ -860,8 +862,6 @@ export function ReceiptsCenter({ db, appId, students }) {
 
   return (
     <>
-      {/* Botón oculto — el sidebar lo dispara con querySelector title="Comprobantes" */}
-      <button title="Comprobantes" onClick={() => setOpen(true)} className="hidden" />
 
       {/* Modal selector de alumnos */}
       <Modal isOpen={open && !student} onClose={handleClose} size="md">

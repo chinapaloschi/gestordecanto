@@ -30,6 +30,7 @@ import { VoiceNotesCenter } from './VoiceNotesCenter.jsx';
 import { ALLOWED_EMAILS } from './AuthComponents.jsx';
 import { ChromaticTuner } from './PitchPanel.jsx';
 import { surchargePct, surchargeDay } from '../utils/businessRules.js';
+import { useAdminPanelListener } from '../utils/adminEvents.js';
 
 
 // ======== [Messaging Helpers + Components] ========
@@ -674,6 +675,7 @@ const send = async () => {
 
 export function FloatingAdminMessagesButton({ db, appId, students, showMessage }) {
   const [open, setOpen] = React.useState(false);
+  useAdminPanelListener('messages', React.useCallback(() => setOpen(true), []));
   const email = auth?.currentUser?.email || "";
   const isAdmin = ALLOWED_EMAILS.has(email);
   

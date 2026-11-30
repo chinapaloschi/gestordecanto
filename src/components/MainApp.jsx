@@ -41,6 +41,7 @@ import { CertificateModal, CertificateGeneratorModal } from './CertificateModals
 
 import { RenewSubscriptionModal } from './RenewSubscriptionModal.jsx';
 import { SettingsModal } from './SettingsModal.jsx';
+import { openAdminPanel } from '../utils/adminEvents.js';
 
 import { EventModal } from './EventModal.jsx';
 
@@ -639,6 +640,41 @@ const closeAddStudentForm = useCallback(() => {
     // (privado, solo staff + loginStudent) y se borra del doc. Corre sola
     // al abrir el panel; cuando no queda ninguno, no hace nada. También
     // cubre el caso de restaurar un backup viejo que traiga el campo.
+    // Menú del panel: una sola definición para la compu (barra lateral) y el
+    // celu (barra de abajo + panel "Más"). Antes estaba escrito tres veces y
+    // los nombres quedaban desparejos entre una y otra.
+    const navSections = [
+        { title: 'Alumnos', items: [
+            { label: 'Alumnos', action: () => setShowStudentListModal(true), inMobileBar: true, icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z"/></svg> },
+            { label: 'Agregar alumno', action: () => setShowAddStudentForm(true), inMobileBar: true, icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg> },
+        ] },
+        { title: 'Finanzas', items: [
+            { label: 'Finanzas', action: () => setShowFinancialManagementModal(true), inMobileBar: true, icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M4 4a2 2 0 00-2 2v4a2 2 0 002 2V6h10a2 2 0 00-2-2H4zm2 6a2 2 0 012-2h8a2 2 0 012 2v4a2 2 0 01-2 2H8a2 2 0 01-2-2v-4zm6 4a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd"/></svg> },
+            { label: 'Recibos', action: () => openAdminPanel('receipts'), icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M6 2a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2V4a2 2 0 00-2-2H6zm2 5h8v2H8V7zm0 4h8v2H8v-2z"/></svg> },
+            { label: 'Mensajes', action: () => openAdminPanel('messages'), icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M2 6a2 2 0 012-2h16a2 2 0 012 2v12l-4-4H4a2 2 0 01-2-2V6z"/></svg> },
+            { label: 'Grabaciones', action: () => openAdminPanel('voiceNotes'), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg> },
+        ] },
+        { title: 'Agenda', items: [
+            { label: 'Muestras', action: () => setShowEventsList(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z"/></svg> },
+            { label: 'Eventos masivos', action: () => setShowMassEventsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg> },
+            { label: 'Bloquear días', action: () => setShowBlockDaysModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M13.477 14.89A6 6 0 015.11 6.524l8.367 8.368zm1.414-1.414L6.524 5.11a6 6 0 018.367 8.367zM18 10a8 8 0 11-16 0 8 8 0 0116 0z" clipRule="evenodd"/></svg> },
+            { label: 'Disponibilidad', action: () => setShowAvailableSlotsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> },
+            { label: 'Pre-inscriptos', action: () => setShowTrialRequestsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg> },
+            { label: 'Ver como alumno', action: () => setShowStudentPreviewModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg> },
+        ] },
+        { title: 'Catálogo', items: [
+            { label: 'Lencería', action: () => setShowLenceriaModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg> },
+            { label: 'Repertorio', action: () => setShowGlobalRepertoire(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg> },
+            { label: 'Packs de ejercicios', action: () => setShowExercisePacksModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg> },
+        ] },
+        { title: 'Herramientas', items: [
+            { label: 'Transponer tono', action: () => setShowTransposeModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg> },
+            { label: 'Backup', action: () => setShowBackupRestoreModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd"/></svg> },
+            { label: 'Optimizar fotos', action: () => setShowOptimizePhotosModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M14 8h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg> },
+            { label: 'Configuración', action: () => setShowSettingsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg> },
+        ] },
+    ];
+
     // Reglas de cobro configurables (recargo, matrícula, renovación).
     useBusinessRules(db, appId);
 
@@ -1777,108 +1813,17 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
 
                 {/* Navegación */}
                 <nav className="flex-1 py-4 px-2.5 overflow-y-auto space-y-4">
-
-                  {/* ALUMNOS */}
-                  <div>
-                    <p className="text-[9px] font-bold text-gray-400 tracking-[0.12em] uppercase px-2 mb-1">Alumnos</p>
-                    <button onClick={() => setShowStudentListModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z"/></svg>
-                      Alumnos
-                    </button>
-                    <button onClick={() => setShowAddStudentForm(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
-                      Agregar alumno
-                    </button>
-                  </div>
-
-                  {/* FINANZAS */}
-                  <div>
-                    <p className="text-[9px] font-bold text-gray-400 tracking-[0.12em] uppercase px-2 mb-1">Finanzas</p>
-                    <button onClick={() => setShowFinancialManagementModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M4 4a2 2 0 00-2 2v4a2 2 0 002 2V6h10a2 2 0 00-2-2H4zm2 6a2 2 0 012-2h8a2 2 0 012 2v4a2 2 0 01-2 2H8a2 2 0 01-2-2v-4zm6 4a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd"/></svg>
-                      Finanzas
-                    </button>
-                    <button onClick={() => { const el = document.querySelector('button[title="Comprobantes"]'); if(el) el.click(); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M6 2a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2V4a2 2 0 00-2-2H6zm2 5h8v2H8V7zm0 4h8v2H8v-2z"/></svg>
-                      Recibos
-                    </button>
-                    <button onClick={() => { const el = document.querySelector('button[title="Enviar mensaje"]'); if(el) el.click(); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M2 6a2 2 0 012-2h16a2 2 0 012 2v12l-4-4H4a2 2 0 01-2-2V6z"/></svg>
-                      Mensajes
-                    </button>
-                    <button onClick={() => { const el = document.querySelector('button[title="Grabaciones"]'); if(el) el.click(); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
-                      Grabaciones
-                    </button>
-                  </div>
-
-                  {/* AGENDA */}
-                  <div>
-                    <p className="text-[9px] font-bold text-gray-400 tracking-[0.12em] uppercase px-2 mb-1">Agenda</p>
-                    <button onClick={() => setShowEventsList(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z"/></svg>
-                      Muestras
-                    </button>
-                    <button onClick={() => setShowMassEventsModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                      Eventos masivos
-                    </button>
-                    <button onClick={() => setShowBlockDaysModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M13.477 14.89A6 6 0 015.11 6.524l8.367 8.368zm1.414-1.414L6.524 5.11a6 6 0 018.367 8.367zM18 10a8 8 0 11-16 0 8 8 0 0116 0z" clipRule="evenodd"/></svg>
-                      Bloquear días
-                    </button>
-                    <button onClick={() => setShowAvailableSlotsModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                      Disponibilidad
-                    </button>
-                    <button onClick={() => setShowTrialRequestsModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
-                      Pre-inscriptos
-                    </button>
-                    <button onClick={() => setShowStudentPreviewModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                      Ver como alumno
-                    </button>
-                  </div>
-
-                  {/* CATÁLOGO */}
-                  <div>
-                    <p className="text-[9px] font-bold text-gray-400 tracking-[0.12em] uppercase px-2 mb-1">Catálogo</p>
-                    <button onClick={() => setShowLenceriaModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
-                      Lencería
-                    </button>
-                    <button onClick={() => setShowGlobalRepertoire(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg>
-                      Repertorio
-                    </button>
-                    <button onClick={() => setShowExercisePacksModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-                      Packs de ejercicios
-                    </button>
-                  </div>
-
-                  {/* HERRAMIENTAS */}
-                  <div>
-                    <p className="text-[9px] font-bold text-gray-400 tracking-[0.12em] uppercase px-2 mb-1">Herramientas</p>
-                    <button onClick={() => setShowTransposeModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg>
-                      Transponer tono
-                    </button>
-                    <button onClick={() => setShowBackupRestoreModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd"/></svg>
-                      Backup
-                    </button>
-                    <button onClick={() => setShowOptimizePhotosModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M14 8h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                      Optimizar fotos
-                    </button>
-                    <button onClick={() => setShowSettingsModal(true)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
-                      <span className="w-4 h-4 flex-shrink-0 text-center leading-4">⚙️</span>
-                      Configuración
-                    </button>
-                  </div>
-
+                  {navSections.map(section => (
+                    <div key={section.title}>
+                      <p className="text-[9px] font-bold text-gray-400 tracking-[0.12em] uppercase px-2 mb-1">{section.title}</p>
+                      {section.items.map(item => (
+                        <button key={item.label} onClick={item.action} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition text-sm font-medium">
+                          {item.icon}
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
                 </nav>
 
                 {/* Notificaciones push (botón de activación) */}
@@ -2007,279 +1952,35 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
 {showMobileMoreMenu && (
   <div className="sm:hidden fixed inset-0 z-50 flex flex-col justify-end" onClick={() => setShowMobileMoreMenu(false)}>
     <div className="absolute inset-0 bg-black/40" />
-    <div className="relative bg-white rounded-t-2xl p-4 pb-8 safe-area-pb" onClick={e => e.stopPropagation()}>
+    <div className="relative bg-white rounded-t-2xl p-4 pb-8 safe-area-pb max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
       <div className="w-12 h-1 bg-gray-300 rounded-full mx-auto mb-4"/>
       <h3 className="font-bold text-gray-900 text-center mb-4">Acciones rápidas</h3>
       {/* Botón de notificaciones push — visible y accionable en mobile */}
       <NotifButton appId={appId} onDone={() => setShowMobileMoreMenu(false)} />
 
-      <div className="grid grid-cols-3 gap-3 mt-3">
-        {[
-          // Mismos nombres que el menú de la compu (antes "Eventos" acá era
-          // "Muestra" allá, y "Masivos" acá era "Eventos" allá).
-          { label: 'Muestras', icon: '🎤', action: () => { setShowEventsList(true); setShowMobileMoreMenu(false); } },
-          { label: 'Eventos masivos', icon: '📢', action: () => { setShowMassEventsModal(true); setShowMobileMoreMenu(false); } },
-          { label: 'Bloquear días', icon: '🚫', action: () => { setShowBlockDaysModal(true); setShowMobileMoreMenu(false); } },
-          { label: 'Disponibilidad', icon: '🕒', action: () => { setShowAvailableSlotsModal(true); setShowMobileMoreMenu(false); } },
-          { label: 'Pre-inscriptos', icon: '📝', action: () => { setShowTrialRequestsModal(true); setShowMobileMoreMenu(false); } },
-          { label: 'Ver como alumno', icon: '👁️', action: () => { setShowStudentPreviewModal(true); setShowMobileMoreMenu(false); } },
-          { label: 'Lencería', icon: '🏷️', action: () => { setShowLenceriaModal(true); setShowMobileMoreMenu(false); } },
-          { label: 'Repertorio', icon: '🎵', action: () => { setShowGlobalRepertoire(true); setShowMobileMoreMenu(false); } },
-          { label: 'Packs de ejercicios', icon: '📦', action: () => { setShowExercisePacksModal(true); setShowMobileMoreMenu(false); } },
-          { label: 'Backup', icon: '💾', action: () => { setShowBackupRestoreModal(true); setShowMobileMoreMenu(false); } },
-          { label: 'Optimizar fotos', icon: '🖼️', action: () => { setShowOptimizePhotosModal(true); setShowMobileMoreMenu(false); } },
-          { label: 'Configuración', icon: '⚙️', action: () => { setShowSettingsModal(true); setShowMobileMoreMenu(false); } },
-        ].map(item => (
-          <button key={item.label} onClick={item.action}
-            className="flex flex-col items-center gap-2 p-3 rounded-xl bg-gray-50 hover:bg-rose-50 active:bg-rose-100 border border-gray-200 transition">
-            <span className="text-2xl">{item.icon}</span>
-            <span className="text-xs font-semibold text-gray-700 text-center leading-tight">{item.label}</span>
-          </button>
-        ))}
+      <div className="mt-3 space-y-4">
+        {navSections.map(section => {
+          const items = section.items.filter(item => !item.inMobileBar);
+          if (items.length === 0) return null;
+          return (
+            <div key={section.title}>
+              <p className="text-[10px] font-bold text-gray-400 tracking-[0.12em] uppercase mb-2">{section.title}</p>
+              <div className="grid grid-cols-3 gap-2.5">
+                {items.map(item => (
+                  <button key={item.label} onClick={() => { item.action(); setShowMobileMoreMenu(false); }}
+                    className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-gray-50 hover:bg-rose-50 active:bg-rose-100 border border-gray-200 text-gray-600 transition">
+                    <span className="w-6 h-6 flex items-center justify-center [&>svg]:w-6 [&>svg]:h-6">{item.icon}</span>
+                    <span className="text-xs font-semibold text-gray-700 text-center leading-tight">{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   </div>
 )}
-
-<div className="hidden">
-
-<div className="hidden">
-
-  <div className="flex flex-nowrap gap-1">
-
-    {/* ALUMNOS */}
-
-    <button
-
-      onClick={() => setShowAddStudentForm(true)}
-
-      className="flex-1 text-center px-1 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-700 hover:to-rose-600 text-white text-[11px] font-bold uppercase tracking-wider"
-
-    >
-
-      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mx-auto mb-1" viewBox="0 0 20 20" fill="currentColor">
-
-        <path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z" />
-
-      </svg>
-
-      <span>ALUMNOS</span>
-
-    </button>
-
-
-
-    {/* FINANZAS */}
-
-    <button
-
-      onClick={() => setShowFinancialManagementModal(true)}
-
-      className="flex-1 text-center px-1 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-700 hover:to-rose-600 text-white text-[11px] font-bold uppercase tracking-wider"
-
-    >
-
-      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mx-auto mb-1" viewBox="0 0 20 20" fill="currentColor">
-
-        <path fillRule="evenodd" d="M4 4a2 2 0 00-2 2v4a2 2 0 002 2V6h10a2 2 0 00-2-2H4zm2 6a2 2 0 012-2h8a2 2 0 012 2v4a2 2 0 01-2 2H8a2 2 0 01-2-2v-4zm6 4a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
-
-      </svg>
-
-      <span>FINANZAS</span>
-
-    </button>
-
-
-
-    {/* MUESTRA */}
-
-    <button
-
-      onClick={() => setShowEventsList(true)}
-
-      className="flex-1 text-center px-1 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-700 hover:to-rose-600 text-white text-[11px] font-bold uppercase tracking-wider"
-
-    >
-
-      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mx-auto mb-1" viewBox="0 0 20 20" fill="currentColor">
-
-        <path fillRule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z" clipRule="evenodd" />
-
-      </svg>
-
-      <span>MUESTRA</span>
-
-    </button>
-
-
-
-    {/* LENCERÍA */}
-
-    <button
-
-      onClick={() => setShowLenceriaModal(true)}
-
-      className="flex-1 text-center px-1 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-700 hover:to-rose-600 text-white text-[11px] font-bold uppercase tracking-wider"
-
-    >
-
-      <IconTag className="h-4 w-4 mx-auto mb-1" />
-
-      <span>LENCERÍA</span>
-
-    </button>
-
-
-
-    {/* EVENTOS */}
-
-    <button
-
-      onClick={() => setShowMassEventsModal(true)}
-
-      className="flex-1 text-center px-1 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-700 hover:to-rose-600 text-white text-[11px] font-bold uppercase tracking-wider"
-
-    >
-
-      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mx-auto mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-
-      </svg>
-
-      <span>EVENTOS</span>
-
-    </button>
-
-
-
-    {/* REPERTORIO */}
-
-{/* REPERTORIO - CORREGIDO */}
-
-<button
-
-  onClick={() => setShowGlobalRepertoire(true)}
-
-  className="flex-1 text-center px-1 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-700 hover:to-rose-600 text-white text-[11px] font-bold uppercase tracking-wider"
-
->
-
-  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mx-auto mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-
-    <path strokeLinecap="round" strokeLinejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
-
-  </svg>
-
-  <span>REPERTORIO</span>
-
-</button>
-
-
-
-    {/* BLOQUEAR */}
-
-    <button
-
-      onClick={() => setShowBlockDaysModal(true)}
-
-      className="flex-1 text-center px-1 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-700 hover:to-rose-600 text-white text-[11px] font-bold uppercase tracking-wider"
-
-    >
-
-      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mx-auto mb-1" viewBox="0 0 20 20" fill="currentColor">
-
-        <path fillRule="evenodd" d="M13.477 14.89A6 6 0 015.11 6.524l8.367 8.368zm1.414-1.414L6.524 5.11a6 6 0 018.367 8.367zM18 10a8 8 0 11-16 0 8 8 0 0116 0z" clipRule="evenodd" />
-
-      </svg>
-
-      <span>BLOQUEAR</span>
-
-    </button>
-
-
-
-    {/* BACKUP */}
-
-    <button
-
-      onClick={() => setShowBackupRestoreModal(true)}
-
-      className="flex-1 text-center px-1 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-700 hover:to-rose-600 text-white text-[11px] font-bold uppercase tracking-wider"
-
-    >
-
-      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mx-auto mb-1" viewBox="0 0 20 20" fill="currentColor">
-
-        <path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd" />
-
-      </svg>
-
-      <span>BACKUP</span>
-
-    </button>
-
-
-
-    {/* RECIBOS */}
-
-    <button
-
-      onClick={() => {
-
-        const el = document.querySelector('button[title="Comprobantes"]');
-
-        if (el) el.click();
-
-      }}
-
-      className="flex-1 text-center px-1 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-700 hover:to-rose-600 text-white text-[11px] font-bold uppercase tracking-wider"
-
-    >
-
-      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mx-auto mb-1" viewBox="0 0 24 24" fill="currentColor">
-
-        <path d="M6 2a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2V4a2 2 0 00-2-2H6zm2 5h8v2H8V7zm0 4h8v2H8v-2z" />
-
-      </svg>
-
-      <span>RECIBOS</span>
-
-    </button>
-
-
-
-    {/* MENSAJES */}
-
-    <button
-
-      onClick={() => {
-
-        const el = document.querySelector('button[title="Enviar mensaje"]');
-
-        if (el) el.click();
-
-      }}
-
-      className="flex-1 text-center px-1 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-700 hover:to-rose-600 text-white text-[11px] font-bold uppercase tracking-wider"
-
-    >
-
-      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mx-auto mb-1" viewBox="0 0 24 24" fill="currentColor">
-
-        <path d="M2 6a2 2 0 012-2h16a2 2 0 012 2v12l-4-4H4a2 2 0 01-2-2V6z" />
-
-      </svg>
-
-      <span>MENSAJES</span>
-
-    </button>
-
-  </div>
-
-</div>
-
-</div>
 
                 {/* Main Content */}
 
@@ -2328,7 +2029,7 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
   db={db}
   appId={appId}
   onOpenAttendance={(classGroup) => { setSelectedClassForAttendance(classGroup); setShowAttendanceModal(true); }}
-  onOpenReceipts={() => { const btn = document.querySelector('button[title="Comprobantes"]'); if(btn) btn.click(); }}
+  onOpenReceipts={() => openAdminPanel('receipts')}
   onFilterDebtors={() => setDebtorsFilterTrigger(t => t + 1)}
 />
 
