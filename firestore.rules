@@ -31,7 +31,8 @@ service cloud.firestore {
         'expenses', 'expenseCategories', 'extraIncomes',
         'adminTokens', 'reminderLog', 'loginAttempts',
         'fixedPayments', 'fixedPaymentSettings', 'fixedPaymentReminderLog',
-        'scanAccess', 'studentPins', 'secureLogins'
+        'scanAccess', 'studentPins', 'secureLogins',
+        'pinIndex', 'attendance'
       ])
       // Subcolecciones de students que son financieras/privadas — a
       // diferencia de repertoire/receipts (pensadas para que el propio
@@ -58,8 +59,10 @@ service cloud.firestore {
 
     // --- REGLAS PÚBLICAS (lectura para alumnos) ---
 
+    // Solo staff: nombre + últimos 4 del DNI. El portal no lo lee; el
+    // check-in lo consulta desde la función listTodayClassesByPin (Admin SDK).
     match /artifacts/{appId}/pinIndex/{pin}/entries/{entryId} {
-      allow read: if isPublicAppPath(appId);
+      allow read: if isStaff();
       allow write: if false;
     }
 
@@ -138,8 +141,10 @@ service cloud.firestore {
     // Igual que arriba: la única escritura viene de confirmAttendance
     // (Admin SDK), que no pasa por estas reglas. Nada en el cliente
     // escribe acá directo.
+    // Solo staff: el portal no lee esta colección (el presente/ausente que
+    // ve el alumno está en la propia clase, scheduledClasses).
     match /artifacts/{appId}/attendance/{attId} {
-      allow read: if isPublicAppPath(appId);
+      allow read: if isStaff();
       allow write: if isStaff();
     }
 
