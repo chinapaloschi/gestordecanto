@@ -68,6 +68,7 @@ export const AttendanceModal = ({ classData, db, userId, appId, showMessage, onE
     const classesToDisplay = currentClassGroup;
     const commonClassInfo = classesToDisplay[0] || {};
     const studentNamesInGroup = classesToDisplay.map(cls => cls.studentName).join(', ');
+    const useRonda = isSharedClassType(commonClassInfo.studentType) && classesToDisplay.length <= 12;
     
     // Cambiar el tipo de una clase compartida (Grupal / Coral / Armonía).
     // scope 'one' = solo los alumnos de esta fecha; 'future' = esta fecha y
@@ -112,12 +113,12 @@ export const AttendanceModal = ({ classData, db, userId, appId, showMessage, onE
     };
 
     // --- Lógica de Handlers (sin cambios) ---
-    const handleMarkAttendance = async (classDocId, status) => {
+    const handleMarkAttendance = async (classDocId, status, silent = false) => {
         if (!userId) { showMessage('Error: Usuario no autenticado.', 'error'); return; }
         try {
             const classDocRef = doc(db, `artifacts/${appId}/scheduledClasses`, classDocId);
             await updateDoc(classDocRef, { attendanceStatus: status });
-            showMessage(`Asistencia marcada como ${status}.`, 'success');
+            if (!silent) showMessage(`Asistencia marcada como ${status}.`, 'success');
             setCurrentClassGroup(prevGroup => prevGroup.map(cls => cls.id === classDocId ? { ...cls, attendanceStatus: status } : cls));
         } catch (e) { console.error(e); showMessage(`Error: ${e.message}`, 'error'); }
     };
@@ -393,8 +394,31 @@ const handleDeleteEntireMonthlyPackage = async () => {
                 </div>
 
                 <div className="p-4 space-y-4">
-                {/* ── ALUMNOS + ASISTENCIA ── */}
-                {classesToDisplay.map(cls => {
+                {/* ── RONDA: clases compartidas (grupal / coral / armonía) ── */}
+                {useRonda && (
+                    <RondaAsistencia
+                        classes={classesToDisplay}
+                        students={students}
+                        onCycle={(cls) => {
+                            const next = isPresent(cls.attendanceStatus) ? 'ausente' : isAbsent(cls.attendanceStatus) ? null : 'presente';
+                            setCurrentClassGroup(prev => prev.map(c => c.id === cls.id ? { ...c, attendanceStatus: next } : c));
+                            handleMarkAttendance(cls.id, next, true);
+                        }}
+                        onAllPresent={async () => {
+                            try {
+                                const batch = writeBatch(db);
+                                classesToDisplay.forEach(c => batch.update(doc(db, `artifacts/${appId}/scheduledClasses`, c.id), { attendanceStatus: 'presente' }));
+                                await batch.commit();
+                                setCurrentClassGroup(prev => prev.map(c => ({ ...c, attendanceStatus: 'presente' })));
+                                showMessage('Todos presentes.', 'success');
+                            } catch (e) { console.error(e); showMessage(`Error: ${e.message}`, 'error'); }
+                        }}
+                        onMarkPayment={(studentInfo) => handleGoToMarkPaymentFromAddStudent(studentInfo)}
+                        onRemove={(cls) => handleRemoveStudentFromClassInstanceClick(cls)}
+                    />
+                )}
+                {/* ── ALUMNOS + ASISTENCIA (individual / grupos muy grandes) ── */}
+                {!useRonda && classesToDisplay.map(cls => {
                     const studentInfo = students?.find(s => s.id === cls.studentId);
                     const hasDebt = studentInfo?.hasAnyUnpaidItems;
                     return (
@@ -775,3 +799,124 @@ const handleDeleteEntireMonthlyPackage = async () => {
 };
 
 // ▼▼▼ REEMPLAZÁ TU COMPONENTE 'DebtDetailsModal' CON ESTA VERSIÓN MEJORADA ▼▼▼
+
+
+// ── Ronda de asistencia ────────────────────────────────────────────────
+// Los alumnos de una clase compartida en círculo (con su foto) alrededor de
+// un anillo que muestra el avance. Tocar: presente → ausente → sin marcar.
+// Mantener apretado: pago / quitar de la clase.
+const RondaAvatar = ({ cls, student, onTap, onLong }) => {
+    const timer = React.useRef(null);
+    const longFired = React.useRef(false);
+    const start = () => {
+        longFired.current = false;
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => { longFired.current = true; onLong(); }, 500);
+    };
+    const end = () => clearTimeout(timer.current);
+    const present = isPresent(cls.attendanceStatus);
+    const absent = isAbsent(cls.attendanceStatus);
+    const ring = present ? 'ring-green-500' : absent ? 'ring-rose-500' : 'ring-gray-200';
+    const first = (cls.studentName || '?').split(' ')[0];
+    const initials = (cls.studentName || '?').split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    const photo = student?.photoURL;
+    return (
+        <button type="button"
+            onPointerDown={start} onPointerUp={end} onPointerLeave={end} onPointerCancel={end}
+            onContextMenu={(e) => { e.preventDefault(); }}
+            onClick={() => { if (longFired.current) return; onTap(); }}
+            className="flex flex-col items-center gap-1 w-20 select-none touch-manipulation"
+            style={{ WebkitTouchCallout: 'none' }}>
+            <span className="relative">
+                <span className={`block w-14 h-14 rounded-full overflow-hidden ring-4 ${ring} ring-offset-2 bg-gray-100 transition-transform active:scale-90 ${absent ? 'grayscale opacity-60' : ''}`}>
+                    {photo
+                        ? <img src={photo} alt="" draggable={false} className="w-full h-full object-cover pointer-events-none" />
+                        : <span className="w-full h-full flex items-center justify-center text-base font-black text-gray-500">{initials}</span>}
+                </span>
+                {present && <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-green-500 text-white text-[11px] font-black flex items-center justify-center border-2 border-white">✓</span>}
+                {absent && <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center border-2 border-white">✗</span>}
+                {student?.hasAnyUnpaidItems && <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-rose-500 border-2 border-white" title="Tiene saldo pendiente" />}
+            </span>
+            <span className="text-xs font-bold text-gray-800 truncate max-w-full leading-tight">{first}</span>
+            <span className={`text-[10px] font-semibold leading-none ${present ? 'text-green-600' : absent ? 'text-rose-500' : 'text-gray-400'}`}>
+                {present ? 'presente' : absent ? 'ausente' : 'sin marcar'}
+            </span>
+        </button>
+    );
+};
+
+const RondaAsistencia = ({ classes, students, onCycle, onAllPresent, onMarkPayment, onRemove }) => {
+    const [menuFor, setMenuFor] = React.useState(null);
+    const n = classes.length;
+    const p = classes.filter(c => isPresent(c.attendanceStatus)).length;
+    const a = classes.filter(c => isAbsent(c.attendanceStatus)).length;
+    const marked = p + a;
+    const C = 2 * Math.PI * 52;
+    const height = n <= 4 ? 300 : n <= 8 ? 340 : 380;
+    const menuCls = classes.find(c => c.id === menuFor);
+    const menuStudent = menuCls && students?.find(s => s.id === menuCls.studentId);
+    return (
+        <div className="rounded-2xl border border-gray-100 bg-white">
+            <div className="relative mx-auto" style={{ height, maxWidth: 380 }}>
+                <svg width="130" height="130" viewBox="0 0 130 130" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+                    <circle cx="65" cy="65" r="52" fill="none" stroke="#f3f4f6" strokeWidth="10" />
+                    <circle cx="65" cy="65" r="52" fill="none" stroke="#22c55e" strokeWidth="10" strokeLinecap="round"
+                        transform="rotate(-90 65 65)" strokeDasharray={`${C * p / n} ${C}`} style={{ transition: 'stroke-dasharray .3s' }} />
+                    <circle cx="65" cy="65" r="52" fill="none" stroke="#f43f5e" strokeWidth="10" strokeLinecap="round"
+                        transform={`rotate(${-90 + 360 * p / n} 65 65)`} strokeDasharray={`${C * a / n} ${C}`} style={{ transition: 'stroke-dasharray .3s' }} />
+                </svg>
+                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
+                    <div className="text-2xl font-black text-gray-900 tabular-nums">{marked}/{n}</div>
+                    <div className="text-[11px] text-gray-500 font-semibold">
+                        {marked === n ? (a ? `${a} ausente${a > 1 ? 's' : ''}` : 'todos presentes') : `${n - marked} sin marcar`}
+                    </div>
+                </div>
+                {classes.map((cls, i) => {
+                    const ang = (-90 + (360 * i) / n) * Math.PI / 180;
+                    const x = 50 + 38 * Math.cos(ang);
+                    const y = 50 + 40 * Math.sin(ang);
+                    return (
+                        <div key={cls.id} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x}%`, top: `${y}%` }}>
+                            <RondaAvatar cls={cls}
+                                student={students?.find(s => s.id === cls.studentId)}
+                                onTap={() => { setMenuFor(null); onCycle(cls); }}
+                                onLong={() => setMenuFor(cls.id)} />
+                        </div>
+                    );
+                })}
+            </div>
+
+            {menuCls && (
+                <div className="mx-3 mb-3 p-3 rounded-xl bg-gray-50 border border-gray-200">
+                    <div className="flex items-center justify-between mb-2">
+                        <p className="text-sm font-bold text-gray-900 truncate">{menuCls.studentName}</p>
+                        <button type="button" onClick={() => setMenuFor(null)} className="text-gray-400 hover:text-gray-600 text-sm px-1">✕</button>
+                    </div>
+                    <p className={`text-[11px] font-semibold mb-2 ${menuStudent?.hasAnyUnpaidItems ? 'text-rose-600' : 'text-green-600'}`}>
+                        {menuStudent?.hasAnyUnpaidItems ? 'Tiene saldo pendiente' : 'Al día'}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                        {menuStudent && !menuCls.isPaid ? (
+                            <button type="button" onClick={() => { setMenuFor(null); onMarkPayment(menuStudent); }}
+                                className="py-2 rounded-lg bg-teal-100 text-teal-800 text-xs font-bold hover:bg-teal-200 flex items-center justify-center gap-1.5">
+                                <IconCreditCard /> Marcar pago
+                            </button>
+                        ) : <div />}
+                        <button type="button" onClick={() => { setMenuFor(null); onRemove(menuCls); }}
+                            className="py-2 rounded-lg bg-red-50 text-red-600 text-xs font-bold hover:bg-red-100 border border-red-200 flex items-center justify-center gap-1.5">
+                            <IconTrash /> Quitar de la clase
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            <div className="flex items-center gap-2 px-3 pb-3">
+                <button type="button" onClick={onAllPresent}
+                    className="flex-1 py-2.5 rounded-xl bg-green-500 hover:bg-green-600 text-white text-sm font-black transition">
+                    ✓ Todos presentes
+                </button>
+            </div>
+            <p className="text-[10px] text-gray-400 text-center pb-3 -mt-1">Tocá: presente → ausente → sin marcar · Mantené apretado para pago o quitar</p>
+        </div>
+    );
+};
