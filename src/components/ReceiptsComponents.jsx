@@ -9,6 +9,7 @@ import { withSurcharge, getLateSurchargeRate } from '../utils/lateSurcharge.js';
 import { useStudentReceipts } from '../hooks/useStudentReceipts.js';
 import { ocrAmountFromImage } from '../utils/receiptOcr.js';
 import { useAdminPanelListener } from '../utils/adminEvents.js';
+import { appAlert, appConfirm, appPrompt } from '../utils/dialogs.js';
 export const FileTypeIcon = ({ mime = '', filename = '' }) => {
     const isPdf = mime.includes('pdf') || filename.endsWith('.pdf');
     if (isPdf) {
@@ -94,8 +95,8 @@ function ReceiptCard({
     try {
       const found = await ocrAmountFromImage(receipt.url);
       if (found) setAmountInput(String(found));
-      else alert('No pude detectar un monto con "$" en esta imagen — escribilo a mano.');
-    } catch (e) { alert('Error al leer la imagen: ' + e.message); }
+      else appAlert('No pude detectar un monto con "$" en esta imagen — escribilo a mano.');
+    } catch (e) { appAlert('Error al leer la imagen: ' + e.message); }
     finally { setReadingAmount(false); }
   };
 
@@ -316,13 +317,13 @@ const [displayDebt, setDisplayDebt] = React.useState(student?.pendingBalance || 
   // A) EDITAR DEUDA MANUALMENTE (CON ACTUALIZACIÓN INSTANTÁNEA)
   const handleEditarDeudaManual = async () => {
       const current = displayDebt; // Usamos el valor visual actual
-      const input = window.prompt("Ingresa el monto TOTAL de la deuda:", current);
+      const input = await appPrompt("Ingresa el monto TOTAL de la deuda:", current);
       
       if (input === null) return;
       const newDebt = parseFloat(input);
 
       if (isNaN(newDebt)) {
-          alert("Por favor ingresa un número válido.");
+          appAlert("Por favor ingresa un número válido.");
           return;
       }
 
@@ -336,7 +337,7 @@ const [displayDebt, setDisplayDebt] = React.useState(student?.pendingBalance || 
           
       } catch (e) {
           console.error(e);
-          alert("Error al guardar en la base de datos.");
+          appAlert("Error al guardar en la base de datos.");
           // Si falla, volvemos al valor original
           setDisplayDebt(current);
       }
@@ -345,7 +346,7 @@ const [displayDebt, setDisplayDebt] = React.useState(student?.pendingBalance || 
   // B) Condonar Deuda
   const handleCondonarDeuda = async () => {
     if (!student || !db || !appId) return;
-    const confirm = window.confirm(`¿Estás seguro de ELIMINAR TODA la deuda y dejarla en $0?`);
+    const confirm = await appConfirm(`¿Estás seguro de ELIMINAR TODA la deuda y dejarla en $0?`);
     if (confirm) {
       try {
         const batch = writeBatch(db);
@@ -370,16 +371,16 @@ const [displayDebt, setDisplayDebt] = React.useState(student?.pendingBalance || 
         
         // Actualizamos visualmente a 0
         setDisplayDebt(0);
-        alert("Deuda eliminada.");
+        appAlert("Deuda eliminada.");
         
-      } catch (error) { console.error(error); alert("Error al eliminar deuda."); }
+      } catch (error) { console.error(error); appAlert("Error al eliminar deuda."); }
     }
   };
 
   // C) Marcar Presente Masivo
   const handleMarcarMesPresente = async () => {
-      if (pendingMonthCount === 0) { alert(`No hay clases pendientes en el mes seleccionado.`); return; }
-      const confirm = window.confirm(`¿Marcar PRESENTE a las ${pendingMonthCount} clases del mes ${selectedMonth}?`);
+      if (pendingMonthCount === 0) { appAlert(`No hay clases pendientes en el mes seleccionado.`); return; }
+      const confirm = await appConfirm(`¿Marcar PRESENTE a las ${pendingMonthCount} clases del mes ${selectedMonth}?`);
       if (confirm) {
           try {
               const [year, month] = selectedMonth.split('-').map(Number);
@@ -399,11 +400,11 @@ const [displayDebt, setDisplayDebt] = React.useState(student?.pendingBalance || 
               });
               if (updated > 0) {
                   await batch.commit();
-                  alert(`¡Listo! Se actualizaron ${updated} clases.`);
+                  appAlert(`¡Listo! Se actualizaron ${updated} clases.`);
                   setPendingMonthsList(prev => prev.filter(m => m.monthStr !== selectedMonth));
                   setPendingMonthCount(0);
-              } else { alert("No se encontraron cambios pendientes."); }
-          } catch (error) { console.error(error); alert("Error al actualizar."); }
+              } else { appAlert("No se encontraron cambios pendientes."); }
+          } catch (error) { console.error(error); appAlert("Error al actualizar."); }
       }
   };
 
@@ -414,11 +415,11 @@ const [displayDebt, setDisplayDebt] = React.useState(student?.pendingBalance || 
 
   const handleSaveAmount = async (receiptId, amountStr) => {
     const amount = Number(amountStr);
-    if (!amount || amount <= 0) { alert('Ingresá un monto válido.'); return; }
+    if (!amount || amount <= 0) { appAlert('Ingresá un monto válido.'); return; }
     setSavingAmountId(receiptId);
     try {
       await updateDoc(doc(db, `artifacts/${appId}/students/${student.id}/receipts`, receiptId), { amount });
-    } catch (e) { console.error(e); alert('Error al guardar el monto: ' + e.message); }
+    } catch (e) { console.error(e); appAlert('Error al guardar el monto: ' + e.message); }
     finally { setSavingAmountId(null); }
   };
 
@@ -463,7 +464,7 @@ const [displayDebt, setDisplayDebt] = React.useState(student?.pendingBalance || 
       });
       await batch.commit();
       setBulkOcr(null);
-    } catch (e) { alert('Error al guardar: ' + e.message); }
+    } catch (e) { appAlert('Error al guardar: ' + e.message); }
     finally { setBulkSaving(false); }
   };
 
@@ -532,7 +533,7 @@ const [displayDebt, setDisplayDebt] = React.useState(student?.pendingBalance || 
         'Estudio Sandra Paloschi 🎵',
         `¡Hola ${firstName}! Tu comprobante de pago fue aprobado. ✅ ¡Gracias!`
       );
-    } catch (e) { alert(`Error: ${e.message}`); }
+    } catch (e) { appAlert(`Error: ${e.message}`); }
     finally { setBusyId(null); }
   };
 
@@ -547,14 +548,14 @@ const [displayDebt, setDisplayDebt] = React.useState(student?.pendingBalance || 
         'Estudio Sandra Paloschi 🎵',
         `Hola ${firstName}, tu comprobante no pudo ser aprobado.${noteText} Por favor contactate con Sandra.`
       );
-    } catch (e) { alert(`Error: ${e.message}`); }
+    } catch (e) { appAlert(`Error: ${e.message}`); }
     finally { setBusyId(null); setRejectingId(null); setRejectNote(''); }
   };
 
   const handleReopen = async (receiptId) => {
     setBusyId(receiptId);
     try { await updateReceiptStatus(db, appId, student.id, receiptId, 'pending'); }
-    catch (e) { alert(`Error: ${e.message}`); }
+    catch (e) { appAlert(`Error: ${e.message}`); }
     finally { setBusyId(null); }
   };
 

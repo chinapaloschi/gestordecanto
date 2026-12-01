@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { collection as fsCollection, addDoc as fsAddDoc, doc, deleteDoc, getDocs, query, orderBy } from 'firebase/firestore';
 import { Modal, ModalHeader } from './Modal.jsx';
 import { IconMusic, IconTrash } from './Icons.jsx';
+import { appConfirm } from '../utils/dialogs.js';
 
 export const RepertoireModal = ({ isOpen, onClose, db, appId, studentId, showMessage }) => {
   const [links, setLinks] = React.useState([]);
@@ -43,7 +44,7 @@ export const RepertoireModal = ({ isOpen, onClose, db, appId, studentId, showMes
   };
 
   const removeLink = async (id) => {
-    if (!window.confirm("¿Seguro que querés eliminar este enlace?")) return;
+    if (!await appConfirm("¿Seguro que querés eliminar este enlace?")) return;
     try {
       setLoading(true);
       await deleteDoc(doc(db, `artifacts/${appId}/students/${studentId}/repertoire/${id}`));

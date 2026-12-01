@@ -3,6 +3,7 @@ import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, arrayUnion, 
 import { ref as stRef, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 import { storage } from '../firebaseConfig.js';
 import { formatMoneyAr, parseMoneyAr } from '../utils/money.js';
+import { appAlert, appConfirm } from '../utils/dialogs.js';
 
 const DEFAULT_FORM = { title: '', description: '', price: '' };
 
@@ -38,7 +39,7 @@ export function ExercisePacksManager({ db, appId, onClose }) {
       await updateDoc(doc(db, `artifacts/${appId}/exercisePacks`, packId), { files: arrayUnion(...uploaded) });
     } catch (err) {
       console.error(err);
-      alert('Error al subir archivos: ' + err.message);
+      appAlert('Error al subir archivos: ' + err.message);
     }
     setUploadingId(null);
   };
@@ -62,7 +63,7 @@ export function ExercisePacksManager({ db, appId, onClose }) {
       if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (err) {
       console.error(err);
-      alert('Error al crear el pack: ' + err.message);
+      appAlert('Error al crear el pack: ' + err.message);
     }
     setSaving(false);
   };
@@ -73,13 +74,13 @@ export function ExercisePacksManager({ db, appId, onClose }) {
   // Antes esto sólo quitaba la referencia del pack — el archivo seguía
   // ocupando espacio en el almacenamiento para siempre.
   const removeFile = async (pack, file) => {
-    if (!window.confirm(`¿Quitar "${file.name}" del pack? Se borra también del almacenamiento.`)) return;
+    if (!await appConfirm(`¿Quitar "${file.name}" del pack? Se borra también del almacenamiento.`)) return;
     await updateDoc(doc(db, `artifacts/${appId}/exercisePacks`, pack.id), { files: arrayRemove(file) });
     if (file.path) { try { await deleteObject(stRef(storage, file.path)); } catch {} }
   };
 
   const handleDelete = async (pack) => {
-    if (!window.confirm(`¿Eliminar el pack "${pack.title}" y sus ${pack.files?.length || 0} archivo(s)? No se puede deshacer.`)) return;
+    if (!await appConfirm(`¿Eliminar el pack "${pack.title}" y sus ${pack.files?.length || 0} archivo(s)? No se puede deshacer.`)) return;
     await deleteDoc(doc(db, `artifacts/${appId}/exercisePacks`, pack.id));
     await Promise.allSettled((pack.files || []).map(f => f.path ? deleteObject(stRef(storage, f.path)) : Promise.resolve()));
   };

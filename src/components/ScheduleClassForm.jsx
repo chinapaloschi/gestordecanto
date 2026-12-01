@@ -11,6 +11,7 @@ import { cancelScheduledClass, hardDeleteScheduledClass, hardDeleteUnpaidMonthly
 import { usePricing, getTariff } from '../hooks/usePricing.js';
 import { buildWhatsappLink } from '../utils/whatsapp.js';
 import { matriculaPct } from '../utils/businessRules.js';
+import { appConfirm } from '../utils/dialogs.js';
 const fldLabel = 'block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5';
 const fldInput = 'w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 transition bg-white';
 
@@ -1377,10 +1378,10 @@ export const ScheduleClassForm = ({ db, userId, appId, showMessage, onClose, edi
               <p className="text-xs text-gray-700 font-medium">Opciones de esta clase:</p>
               <div className="flex gap-2">
                 <button type="button"
-                  onClick={async () => { if (window.confirm('¿Cancelar esta clase?')) await cancelScheduledClass({ db, appId, classId: editingClassData.id }); }}
+                  onClick={async () => { if (await appConfirm('¿Cancelar esta clase?')) await cancelScheduledClass({ db, appId, classId: editingClassData.id }); }}
                   className="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-semibold">Cancelar clase</button>
                 <button type="button"
-                  onClick={async () => { if (window.confirm('¿ELIMINAR? (Irreversible)')) await hardDeleteScheduledClass({ db, appId, classId: editingClassData.id }); }}
+                  onClick={async () => { if (await appConfirm('¿ELIMINAR? (Irreversible)')) await hardDeleteScheduledClass({ db, appId, classId: editingClassData.id }); }}
                   className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold">Eliminar</button>
               </div>
             </div>

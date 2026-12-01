@@ -8,6 +8,7 @@ import { formatDateToDDMMYYYY, mapClassTypeToSpanish } from '../utils/classHelpe
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { ActionButton } from './ActionButton.jsx';
 import { ClassScreen } from './ClassScreen.jsx';
+import { appAlert, appConfirm } from '../utils/dialogs.js';
 
 export const AttendanceModal = ({ classData, db, userId, appId, showMessage, onEditClass, onClose, onStudentRemovedFromClass, students, onGoToMarkPayment, onCloseAttendanceModalFromApp }) => {
     const [showClassScreen, setShowClassScreen] = useState(false);
@@ -108,7 +109,7 @@ export const AttendanceModal = ({ classData, db, userId, appId, showMessage, onE
 
     // --- PEGA ESTO AQUÍ ---
     const handleRemoveOneFromGroup = async (docId, studentName) => {
-        const confirm = window.confirm(`¿Sacar a ${studentName} de la clase?`);
+        const confirm = await appConfirm(`¿Sacar a ${studentName} de la clase?`);
         if (!confirm) return;
 
         try {
@@ -124,7 +125,7 @@ export const AttendanceModal = ({ classData, db, userId, appId, showMessage, onE
             }
         } catch (e) {
             console.error(e);
-            alert("Error al eliminar: " + e.message);
+            appAlert("Error al eliminar: " + e.message);
         }
     };
     // ----------------------
@@ -431,20 +432,20 @@ const handleDeleteEntireMonthlyPackage = async () => {
     onClick={async () => {
         // 1. Obtenemos el valor del input
         const val = document.getElementById('quick-link-input-group').value;
-        if (!classesToDisplay || classesToDisplay.length === 0) return alert("No hay alumnos cargados.");
+        if (!classesToDisplay || classesToDisplay.length === 0) return appAlert("No hay alumnos cargados.");
 
         // 2. Determinamos la fecha Y LA HORA para diferenciar clases (Coral vs Individual)
         const firstClass = classesToDisplay[0];
         const fechaReferencia = commonClassInfo?.classDate || firstClass?.classDate;
         const horaInicio = commonClassInfo?.startTime || firstClass?.startTime; // <--- CLAVE PARA NO MEZCLAR
 
-        if (!fechaReferencia) return alert("Error: No se pudo determinar la fecha.");
+        if (!fechaReferencia) return appAlert("Error: No se pudo determinar la fecha.");
 
         const mensaje = applyToMonth 
             ? "¿Confirmas guardar este tema para TODAS las clases de este grupo/horario en el mes?" 
             : `¿Guardar este link para los ${classesToDisplay.length} alumnos de esta clase?`;
 
-        if(confirm(mensaje)) {
+        if(await appConfirm(mensaje)) {
             try {
                 const batch = writeBatch(db);
                 
@@ -500,15 +501,15 @@ const handleDeleteEntireMonthlyPackage = async () => {
                 // 4. Actualizamos la pantalla localmente
                 classesToDisplay.forEach(c => c.topicLink = val);
                 setApplyToMonth(false); 
-                alert("✅ ¡Guardado correctamente!");
+                appAlert("✅ ¡Guardado correctamente!");
 
             } catch(e) {
                 console.error("Error al guardar:", e);
                 // Si el error pide un índice, avisamos claro
                 if (e.message.includes("index")) {
-                    alert("⚠️ FALTA UN ÍNDICE NUEVO: Abre la consola (F12) y haz clic en el link azul.");
+                    appAlert("⚠️ FALTA UN ÍNDICE NUEVO: Abre la consola (F12) y haz clic en el link azul.");
                 } else {
-                    alert("Error al intentar guardar: " + e.message);
+                    appAlert("Error al intentar guardar: " + e.message);
                 }
             }
         }
@@ -524,7 +525,7 @@ const handleDeleteEntireMonthlyPackage = async () => {
                 if (!classesToDisplay || classesToDisplay.length === 0) return;
                 
                 // 2. Confirmación de seguridad
-                if (!confirm("⚠️ ¿Estás seguro de ELIMINAR el material para TODOS los alumnos de esta clase?")) return;
+                if (!await appConfirm("⚠️ ¿Estás seguro de ELIMINAR el material para TODOS los alumnos de esta clase?")) return;
 
                 try {
                     // 3. Recorremos todos los alumnos para borrar el link (seteamos topicLink a null)
@@ -543,10 +544,10 @@ const handleDeleteEntireMonthlyPackage = async () => {
                     const inputEl = document.getElementById('quick-link-input-group');
                     if (inputEl) inputEl.value = "";
 
-                    alert("🗑️ Material eliminado correctamente.");
+                    appAlert("🗑️ Material eliminado correctamente.");
                 } catch(e) { 
                     console.error(e); 
-                    alert("Hubo un error al eliminar."); 
+                    appAlert("Hubo un error al eliminar."); 
                 }
             }}
             className="bg-red-100 hover:bg-red-200 text-red-700 border border-red-200 text-xs font-bold px-3 py-2 rounded shadow-sm transition-colors uppercase flex items-center justify-center"
@@ -646,8 +647,8 @@ const handleDeleteEntireMonthlyPackage = async () => {
                         </button>
                         
                         <button
-                            onClick={() => {
-                                if(window.confirm("¿Seguro que quieres eliminar la clase COMPLETA para TODOS?")) {
+                            onClick={async () => {
+                                if(await appConfirm("¿Seguro que quieres eliminar la clase COMPLETA para TODOS?")) {
                                     confirmDeleteGroupClass();
                                 }
                             }}

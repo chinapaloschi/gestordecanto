@@ -1,4 +1,5 @@
 import { collection as fsCollection, doc, getDoc, updateDoc, deleteDoc, query, where, getDocs, runTransaction, increment } from 'firebase/firestore';
+import { appAlert } from './dialogs.js';
 
 export async function cancelScheduledClass({ db, appId, classId, notify = true }) {
   try {
@@ -32,14 +33,14 @@ export async function cancelScheduledClass({ db, appId, classId, notify = true }
     });
 
     if (alreadyCancelled) {
-      if (notify) alert("La clase ya estaba cancelada.");
+      if (notify) appAlert("La clase ya estaba cancelada.");
       return true;
     }
-    if (notify) alert(refunded ? "Clase cancelada. Se devolvió la clase al Abono Flexible." : "Clase cancelada.");
+    if (notify) appAlert(refunded ? "Clase cancelada. Se devolvió la clase al Abono Flexible." : "Clase cancelada.");
     return true;
   } catch (e) {
     console.error("cancelScheduledClass", e);
-    if (notify) alert(e.message === "La clase no existe." ? e.message : "No se pudo cancelar la clase.");
+    if (notify) appAlert(e.message === "La clase no existe." ? e.message : "No se pudo cancelar la clase.");
     return false;
   }
 }
@@ -48,11 +49,11 @@ export async function hardDeleteScheduledClass({ db, appId, classId, notify = tr
   try {
     const classRef = doc(db, `artifacts/${appId}/scheduledClasses/${classId}`);
     const classSnap = await getDoc(classRef);
-    if (!classSnap.exists()) { if (notify) alert("La clase no existe."); return false; }
+    if (!classSnap.exists()) { if (notify) appAlert("La clase no existe."); return false; }
     const c = classSnap.data() || {};
 
     if (c.isPaid) {
-      if (notify) alert("No se puede borrar: la clase figura como pagada. Usá 'Cancelar'.");
+      if (notify) appAlert("No se puede borrar: la clase figura como pagada. Usá 'Cancelar'.");
       return false;
     }
 
@@ -64,7 +65,7 @@ export async function hardDeleteScheduledClass({ db, appId, classId, notify = tr
       if (mSnap.exists()) {
         monthlyDoc = { ref: mRef, data: mSnap.data() || {} };
         if (monthlyDoc.data.isPaidForPackage === true) {
-          if (notify) alert("No se puede borrar: pertenece a un paquete mensual abonado. Usá 'Cancelar'.");
+          if (notify) appAlert("No se puede borrar: pertenece a un paquete mensual abonado. Usá 'Cancelar'.");
           return false;
         }
       }
@@ -81,7 +82,7 @@ export async function hardDeleteScheduledClass({ db, appId, classId, notify = tr
     } catch {}
 
     if (paymentThatReferences && paymentThatReferences.data()?.isPaidForPackage === true) {
-      if (notify) alert("No se puede borrar: está asociada a un paquete abonado. Usá 'Cancelar'.");
+      if (notify) appAlert("No se puede borrar: está asociada a un paquete abonado. Usá 'Cancelar'.");
       return false;
     }
 
@@ -101,30 +102,30 @@ export async function hardDeleteScheduledClass({ db, appId, classId, notify = tr
       tx.delete(classRef);
     });
 
-    if (notify) alert("Clase eliminada definitivamente.");
+    if (notify) appAlert("Clase eliminada definitivamente.");
     return true;
   } catch (e) {
     console.error("hardDeleteScheduledClass", e);
-    if (notify) alert("No se pudo eliminar la clase.");
+    if (notify) appAlert("No se pudo eliminar la clase.");
     return false;
   }
 }
 
 export async function hardDeleteUnpaidMonthlyPackage({ db, appId, monthlyPaymentId, alsoDeletePaymentDoc = true, notify = true }) {
   try {
-    if (!monthlyPaymentId) { if (notify) alert("Falta monthlyPaymentId"); return false; }
+    if (!monthlyPaymentId) { if (notify) appAlert("Falta monthlyPaymentId"); return false; }
     const payRef = doc(db, `artifacts/${appId}/payments/${monthlyPaymentId}`);
     const paySnap = await getDoc(payRef);
-    if (!paySnap.exists()) { if (notify) alert("No se encontró el registro del paquete."); return false; }
+    if (!paySnap.exists()) { if (notify) appAlert("No se encontró el registro del paquete."); return false; }
     const pd = paySnap.data() || {};
     if (pd.isPaidForPackage === true) {
-      if (notify) alert("No se puede eliminar: el paquete ya está abonado.");
+      if (notify) appAlert("No se puede eliminar: el paquete ya está abonado.");
       return false;
     }
     const ids = Array.isArray(pd.associatedClassIds) ? pd.associatedClassIds.slice() : [];
     if (!ids.length) {
-      if (alsoDeletePaymentDoc) { await deleteDoc(payRef); if (notify) alert("Paquete eliminado."); }
-      else if (notify) alert("Paquete sin clases asociadas.");
+      if (alsoDeletePaymentDoc) { await deleteDoc(payRef); if (notify) appAlert("Paquete eliminado."); }
+      else if (notify) appAlert("Paquete sin clases asociadas.");
       return true;
     }
 
@@ -149,11 +150,11 @@ export async function hardDeleteUnpaidMonthlyPackage({ db, appId, monthlyPayment
       if (alsoDeletePaymentDoc && remaining.length === 0) tx.delete(payRef);
     });
 
-    if (notify) alert(`Paquete eliminado. Clases borradas: ${deletable.length}.`);
+    if (notify) appAlert(`Paquete eliminado. Clases borradas: ${deletable.length}.`);
     return true;
   } catch (e) {
     console.error("hardDeleteUnpaidMonthlyPackage", e);
-    if (notify) alert("No se pudo eliminar el paquete.");
+    if (notify) appAlert("No se pudo eliminar el paquete.");
     return false;
   }
 }

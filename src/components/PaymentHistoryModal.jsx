@@ -4,6 +4,7 @@ import { Modal } from './Modal.jsx';
 import { formatMoneyAr } from '../utils/money.js';
 import { isValidMonthlyPayment, getPaymentStatusForHistory } from '../hooks/paymentHelpers.js';
 import { exportPaymentPDF, sharePayment } from '../utils/paymentPDF.js';
+import { appAlert, appConfirm } from '../utils/dialogs.js';
 
 const fmtDDMMYYYY = (d) => {
   try {
@@ -155,12 +156,12 @@ export const PaymentHistoryModal = ({ open, onClose, db, appId, student }) => {
                   <button
                     className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-rose-600 text-white hover:bg-rose-700"
                     onClick={async () => {
-                      if (!window.confirm("¿Seguro que querés eliminar este pago?")) return;
+                      if (!await appConfirm("¿Seguro que querés eliminar este pago?")) return;
                       try {
                         if (Array.isArray(r.paths) && r.paths.length) {
                           await Promise.allSettled(r.paths.map(p => deleteDoc(doc(db, p))));
                         }
-                      } catch { alert("No se pudo eliminar el pago."); }
+                      } catch { appAlert("No se pudo eliminar el pago."); }
                     }}
                     title="Eliminar pago"
                   >

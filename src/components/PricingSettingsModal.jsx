@@ -3,6 +3,7 @@ import { Modal, ModalHeader } from './Modal.jsx';
 import { MoneyInput } from './MoneyInput.jsx';
 import { IconBanknote } from './Icons.jsx';
 import { usePricing, savePricing, DEFAULT_PRICING } from '../hooks/usePricing.js';
+import { appConfirm } from '../utils/dialogs.js';
 
 // Un precio de lista por debajo de esto casi seguro es un error de tipeo
 // (ej. "70" o "70,000" — la coma se toma como decimal — en vez de 70.000).
@@ -35,7 +36,7 @@ export const PricingSettingsModal = ({ isOpen, onClose, db, appId, showMessage }
     const suspicious = ROWS.flatMap(r => r.durations
       .filter(d => isSuspicious(draft[r.classType]?.[d]))
       .map(d => `${r.label} ${d} min: $${draft[r.classType][d]}`));
-    if (suspicious.length && !window.confirm(`Estos precios parecen demasiado bajos:\n\n${suspicious.join('\n')}\n\n¿Guardar igual?`)) return;
+    if (suspicious.length && !await appConfirm(`Estos precios parecen demasiado bajos:\n\n${suspicious.join('\n')}\n\n¿Guardar igual?`)) return;
     setSaving(true);
     try {
       await savePricing(db, appId, draft);

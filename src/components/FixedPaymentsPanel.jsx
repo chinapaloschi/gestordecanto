@@ -10,6 +10,7 @@ import { IconTrash } from './Icons.jsx';
 import { formatMoneyAr, parseMoneyAr } from '../utils/money.js';
 import { formatDateToDDMMYYYY } from '../utils/classHelpers.js';
 import { getLocalToday, toLocalYYYYMMDD } from '../utils/dateHelpers.js';
+import { appConfirm } from '../utils/dialogs.js';
 
 // Servicios fijos (luz, gas, teléfono, cable, etc.) — la plantilla vive en su
 // propia colección y se mantiene mes a mes; "pagado este mes" no es un campo
@@ -120,7 +121,7 @@ export function FixedPaymentsPanel({ db, appId, userId, showMessage, expenses = 
   };
 
   const deactivateTemplate = async (t) => {
-    if (!window.confirm(`¿Dejar de rastrear "${t.name}"? Los egresos ya cargados no se borran.`)) return;
+    if (!await appConfirm(`¿Dejar de rastrear "${t.name}"? Los egresos ya cargados no se borran.`)) return;
     try {
       await updateDoc(doc(db, `artifacts/${appId}/fixedPayments`, t.id), { isActive: false });
     } catch (e) { showMessage('Error: ' + e.message, 'error'); }
@@ -173,7 +174,7 @@ export function FixedPaymentsPanel({ db, appId, userId, showMessage, expenses = 
   };
 
   const undoPay = async (record) => {
-    if (!window.confirm(`¿Marcar "${record.description}" como no pagado? Se borra el egreso registrado (${formatMoneyAr(record.amount)}).`)) return;
+    if (!await appConfirm(`¿Marcar "${record.description}" como no pagado? Se borra el egreso registrado (${formatMoneyAr(record.amount)}).`)) return;
     try {
       await deleteDoc(doc(db, `artifacts/${appId}/expenses`, record.id));
     } catch (e) { showMessage('Error: ' + e.message, 'error'); }

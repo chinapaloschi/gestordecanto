@@ -31,6 +31,7 @@ import { ALLOWED_EMAILS } from './AuthComponents.jsx';
 import { ChromaticTuner } from './PitchPanel.jsx';
 import { surchargePct, surchargeDay } from '../utils/businessRules.js';
 import { useAdminPanelListener } from '../utils/adminEvents.js';
+import { appAlert, appConfirm } from '../utils/dialogs.js';
 
 
 // ======== [Messaging Helpers + Components] ========
@@ -332,7 +333,7 @@ const send = async () => {
     const targets = (students || []).filter(s => !s.isArchived && s.hasAnyUnpaidItems);
     if (!targets.length) { showMessage('Ningún alumno tiene deuda actualmente.', 'info'); return; }
     const reminderText = getMsgTemplates().find(t => t.label === 'Recordatorio de pago')?.text || '';
-    if (!window.confirm(`¿Avisar a ${targets.length} alumno${targets.length !== 1 ? 's' : ''} con deuda sobre el recargo del ${surchargePct()}%?`)) return;
+    if (!await appConfirm(`¿Avisar a ${targets.length} alumno${targets.length !== 1 ? 's' : ''} con deuda sobre el recargo del ${surchargePct()}%?`)) return;
 
     setSendingDebtReminder(true);
     try {
@@ -356,7 +357,7 @@ const send = async () => {
   };
 
   const handleDeleteMessage = async (message) => {
-    if (!window.confirm("¿Estás seguro de que deseas eliminar este mensaje? Esta acción es irreversible.")) return;
+    if (!await appConfirm("¿Estás seguro de que deseas eliminar este mensaje? Esta acción es irreversible.")) return;
 
     try {
         let messageRef;
@@ -897,9 +898,9 @@ export function ExportIngresosButton({ getRows, monthLabel }) {
       onClick={async () => {
         try {
           const rows = (typeof getRows === "function") ? await getRows() : [];
-          if (!rows || !rows.length) { alert("No hay ingresos visibles para exportar."); return; }
+          if (!rows || !rows.length) { appAlert("No hay ingresos visibles para exportar."); return; }
           await exportFinanceListPDF(rows, { title: "Reporte de Ingresos", monthLabel, groupField: "alumno" });
-        } catch (e) { console.error(e); alert("No se pudo exportar Ingresos."); }
+        } catch (e) { console.error(e); appAlert("No se pudo exportar Ingresos."); }
       }}
     >
       EXPORTAR A PDF
@@ -915,14 +916,14 @@ export function ExportEgresosButton({ getRows, monthLabel, groupBy = "proveedor"
       onClick={async () => {
         try {
           const rows = (typeof getRows === "function") ? await getRows() : [];
-          if (!rows || !rows.length) { alert("No hay egresos visibles para exportar."); return; }
+          if (!rows || !rows.length) { appAlert("No hay egresos visibles para exportar."); return; }
           await exportFinanceListPDF(rows, {
             title: "Reporte de Egresos",
             monthLabel,
             groupField: groupBy,
             conceptFallback: (r) => r.concepto || `Gasto de ${r[groupBy] || "-"}`
           });
-        } catch (e) { console.error(e); alert("No se pudo exportar Egresos."); }
+        } catch (e) { console.error(e); appAlert("No se pudo exportar Egresos."); }
       }}
     >
       EXPORTAR A PDF
@@ -940,11 +941,11 @@ export function ExportTotalButton({ getIngresos, getEgresos, monthLabel, ingreso
           const ingresos = (typeof getIngresos === "function") ? await getIngresos() : [];
           const egresos  = (typeof getEgresos === "function") ? await getEgresos()  : [];
           if ((!ingresos || !ingresos.length) && (!egresos || !egresos.length)) {
-            alert("No hay datos visibles para exportar.");
+            appAlert("No hay datos visibles para exportar.");
             return;
           }
           await exportResumenMensualPDF({ ingresos, egresos, monthLabel, ingresosGroupField, egresosGroupField });
-        } catch (e) { console.error(e); alert("No se pudo exportar el Resumen."); }
+        } catch (e) { console.error(e); appAlert("No se pudo exportar el Resumen."); }
       }}
     >
       EXPORTAR A PDF
@@ -1018,7 +1019,7 @@ export function UnpaidClassDeleteButton({ db, appId, student, renderTrigger }) {
     if (!sel) return;
     const cls = items.find(x => x.id === sel);
     if (!cls) return;
-    if (!window.confirm(`Eliminar definitivamente la clase del ${cls.classDate} ${cls.startTime || ""}?`)) return;
+    if (!await appConfirm(`Eliminar definitivamente la clase del ${cls.classDate} ${cls.startTime || ""}?`)) return;
     try {
       setLoading(true);
       await hardDeleteScheduledClass({ db, appId, classId: sel });
@@ -1079,7 +1080,7 @@ export function UnpaidClassDeleteButton({ db, appId, student, renderTrigger }) {
                     type="button"
                     className="mt-2 w-full px-3 py-2 rounded-lg bg-rose-700 text-white hover:bg-rose-800"
                     onClick={async () => {
-                      if (!window.confirm(`Eliminar TODO el paquete (clases impagas) asociado?`)) return;
+                      if (!await appConfirm(`Eliminar TODO el paquete (clases impagas) asociado?`)) return;
                       await hardDeleteUnpaidMonthlyPackage({
                         db,
                         appId,

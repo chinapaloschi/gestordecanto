@@ -8,6 +8,7 @@ import { MoneyInput } from './MoneyInput.jsx';
 import { formatMoneyAr, parseMoneyAr } from '../utils/money.js';
 import { IconPackage, IconPlusCircle, IconEdit, IconTrash, IconDownload, IconBanknote, IconBan, IconCopy, IconHistory, IconAward } from './Icons.jsx';
 import { getLocalToday } from '../utils/dateHelpers.js';
+import { appAlert, appConfirm } from '../utils/dialogs.js';
 
 const toCsvLine = (arr) => arr.map(v => {
   const s = String(v ?? "").replace(/"/g, '""');
@@ -56,11 +57,11 @@ export function VentaModal({ isOpen, onClose, item, onConfirmVenta }) {
 
   const handleConfirm = () => {
     if (!talleSeleccionado) {
-      alert("Por favor, selecciona un talle.");
+      appAlert("Por favor, selecciona un talle.");
       return;
     }
     if (cantidad > stockDelTalle) {
-      alert(`No puedes vender más de ${stockDelTalle} unidades para el talle ${talleSeleccionado}.`);
+      appAlert(`No puedes vender más de ${stockDelTalle} unidades para el talle ${talleSeleccionado}.`);
       return;
     }
     
@@ -502,7 +503,7 @@ export function LenceriaStockModal({ isOpen, onClose, db, appId, showMessage, is
   };
 
   const handleDeleteSale = async (saleToDelete) => {
-    if (!window.confirm(`¿Seguro que deseas eliminar la venta de "${saleToDelete.nombre}" a ${saleToDelete.buyerName}? Esto devolverá ${saleToDelete.cantidad}u del talle ${saleToDelete.talle} al stock.`)) return;
+    if (!await appConfirm(`¿Seguro que deseas eliminar la venta de "${saleToDelete.nombre}" a ${saleToDelete.buyerName}? Esto devolverá ${saleToDelete.cantidad}u del talle ${saleToDelete.talle} al stock.`)) return;
     try {
       await adjustStock(saleToDelete.itemId, saleToDelete.talle, saleToDelete.cantidad, { silent: true });
       const saleRef = doc(db, `artifacts/${appId}/lenceriaVentas`, saleToDelete.id);
@@ -529,7 +530,7 @@ export function LenceriaStockModal({ isOpen, onClose, db, appId, showMessage, is
   };
 
   const handleCancelarVentaPendiente = async (venta) => {
-    if (!window.confirm(`¿Cancelar este pedido online de "${venta.nombre}" (talle ${venta.talle})? Se devolverá ${venta.cantidad}u al stock.`)) return;
+    if (!await appConfirm(`¿Cancelar este pedido online de "${venta.nombre}" (talle ${venta.talle})? Se devolverá ${venta.cantidad}u al stock.`)) return;
     try {
       await adjustStock(venta.itemId, venta.talle, venta.cantidad, { silent: true });
       await updateDoc(doc(db, `artifacts/${appId}/lenceriaVentas`, venta.id), {
@@ -542,7 +543,7 @@ export function LenceriaStockModal({ isOpen, onClose, db, appId, showMessage, is
   };
 
   const handleDeleteItem = async (itemId) => {
-    if (window.confirm("¿Eliminar este producto completo?")) {
+    if (await appConfirm("¿Eliminar este producto completo?")) {
       try {
         await deleteDoc(doc(db, `artifacts/${appId}/lenceriaStock`, itemId));
         showMessage('Producto eliminado.', 'success');

@@ -16,6 +16,7 @@ import {
   IconMusic, IconReceipt, IconAward, IconArchive, IconTrash, IconEdit,
 } from './Icons.jsx';
 import { getLocalToday, toLocalYYYYMMDD } from '../utils/dateHelpers.js';
+import { appConfirm } from '../utils/dialogs.js';
 
 const VOCAL_TYPES = ['Sin definir','Soprano','Mezzo-soprano','Contralto','Tenor','Barítono','Bajo'];
 const inputCls = 'w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 transition';
@@ -284,7 +285,7 @@ const PriceIncreaseHistory = ({ db, appId, studentId, defaultClassType, showMess
   };
 
   const removeEntry = async (id) => {
-    if (!window.confirm('¿Borrar este registro de aumento?')) return;
+    if (!await appConfirm('¿Borrar este registro de aumento?')) return;
     try {
       await deleteDoc(doc(db, `artifacts/${appId}/students/${studentId}/priceIncreases`, id));
       setManualEntries(prev => prev.filter(e => e.id !== id));
@@ -639,7 +640,7 @@ export const StudentDetailsModal = ({
 
   const removePin = async () => {
     if (pinBusy) return;
-    if (!window.confirm('¿Quitar el PIN? El alumno va a poder entrar solo con su DNI de nuevo.')) return;
+    if (!await appConfirm('¿Quitar el PIN? El alumno va a poder entrar solo con su DNI de nuevo.')) return;
     setPinBusy(true);
     try {
       await deleteDoc(doc(db, `artifacts/${appId}/studentPins`, localStudent.id));
@@ -986,7 +987,7 @@ export const StudentDetailsModal = ({
                           if (rem > 0) piezas.push(`las ${rem} clase${rem !== 1 ? 's' : ''} restante${rem !== 1 ? 's' : ''}`);
                           if (!fc.isPaidForPackage) piezas.push(`la deuda pendiente de $${new Intl.NumberFormat('es-AR').format(fc.amount || 0)}`);
                           const detalle = piezas.length ? ` Se eliminará ${piezas.join(' y ')}.` : '';
-                          if (!window.confirm(`¿Anular este abono flexible de ${fc.clasesTotal} clases?${detalle} Esta acción no se puede deshacer.`)) return;
+                          if (!await appConfirm(`¿Anular este abono flexible de ${fc.clasesTotal} clases?${detalle} Esta acción no se puede deshacer.`)) return;
                           try {
                             await deleteDoc(doc(db, `artifacts/${appId}/payments`, fc.id));
                             setFlexCredits(prev => prev.filter(c => c.id !== fc.id));

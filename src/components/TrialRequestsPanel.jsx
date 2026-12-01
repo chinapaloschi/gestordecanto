@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, updateDoc, deleteDoc, doc, query, orderBy } from 'firebase/firestore';
 import { buildWhatsappLink } from '../utils/whatsapp.js';
+import { appConfirm } from '../utils/dialogs.js';
 
 const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const MONTH_FULL = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -39,8 +40,8 @@ export function TrialRequestsPanel({ db, appId, onClose, onConvertToStudent }) {
   const setStatus = (req, status) =>
     updateDoc(doc(db, `artifacts/${appId}/trialRequests`, req.id), { status, updatedAt: new Date() });
 
-  const handleDelete = (req) => {
-    if (!window.confirm(`¿Eliminar la solicitud de ${req.name}?`)) return;
+  const handleDelete = async (req) => {
+    if (!await appConfirm(`¿Eliminar la solicitud de ${req.name}?`)) return;
     deleteDoc(doc(db, `artifacts/${appId}/trialRequests`, req.id));
   };
 

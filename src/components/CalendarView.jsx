@@ -11,6 +11,7 @@ import { getLocalToday, toLocalYYYYMMDD, getDayNameFromDate, generateTimeOptions
 import { IconCalendar, IconRefresh, IconCreditCard } from './Icons.jsx';
 import { formatMoneyAr } from '../utils/money.js';
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
+import { appAlert, appConfirm } from '../utils/dialogs.js';
 export const CalendarView = ({ db, userId, appId, scheduledClasses, students, showMessage, onEditClass, onGoToMarkPayment, onCloseAttendanceModalFromApp, blockedSlots }) => {
     const [viewMode, setViewMode] = useState('weekly');
     const [currentDate, setCurrentDate] = useState(new Date());
@@ -203,7 +204,7 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
             const snapshot = await getDocs(q);
 
             if (snapshot.empty) {
-                alert('Error: No encontré las clases del paquete en la base de datos.');
+                appAlert('Error: No encontré las clases del paquete en la base de datos.');
                 return;
             }
 
@@ -369,7 +370,7 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
             const { sent = 0, total = 0, noToken = 0, skipped, reason } = data || {};
             if (skipped && reason === 'already_sent') {
                 setSendingReminder(false);
-                const resend = window.confirm(`Ya se habían enviado hoy (a ${sent} de ${total} alumnos). ¿Reenviar de todos modos?`);
+                const resend = await appConfirm(`Ya se habían enviado hoy (a ${sent} de ${total} alumnos). ¿Reenviar de todos modos?`);
                 if (resend) await handleSendReminder(true);
                 return;
             }

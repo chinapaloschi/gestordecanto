@@ -5,6 +5,7 @@ import { storage } from '../firebaseConfig.js';
 import { Modal } from './Modal.jsx';
 import { getInitials } from '../utils/studentHelpers.js';
 import { useAdminPanelListener } from '../utils/adminEvents.js';
+import { appAlert, appConfirm } from '../utils/dialogs.js';
 
 const fmtDate = (ts) => {
   try {
@@ -39,7 +40,7 @@ function StudentVoiceNotesModal({ db, appId, student, isOpen, onClose }) {
   // para siempre, tanto en Firestore como en el almacenamiento.
   const [deletingId, setDeletingId] = React.useState(null);
   const deleteNote = async (note) => {
-    if (!window.confirm('¿Borrar esta grabación? No se puede deshacer.')) return;
+    if (!await appConfirm('¿Borrar esta grabación? No se puede deshacer.')) return;
     setDeletingId(note.id);
     try {
       if (note.storagePath) {
@@ -47,7 +48,7 @@ function StudentVoiceNotesModal({ db, appId, student, isOpen, onClose }) {
       }
       await deleteDoc(doc(db, `artifacts/${appId}/students/${student.id}/voiceNotes`, note.id));
     } catch (e) {
-      alert('No se pudo borrar: ' + e.message);
+      appAlert('No se pudo borrar: ' + e.message);
     } finally {
       setDeletingId(null);
     }

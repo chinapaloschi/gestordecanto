@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
+import { appConfirm } from '../utils/dialogs.js';
 
 const DURATIONS = [30, 45, 60, 90];
 const DAY_L = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
@@ -66,8 +67,8 @@ export function AvailableSlotsManager({ db, appId, onClose }) {
   const toggleActive = (slot) =>
     updateDoc(doc(db, `artifacts/${appId}/availableSlots`, slot.id), { isActive: !slot.isActive });
 
-  const handleDelete = (slot) => {
-    if (!window.confirm(`¿Eliminar el turno del ${fmtLong(slot.date)} a las ${slot.startTime}?`)) return;
+  const handleDelete = async (slot) => {
+    if (!await appConfirm(`¿Eliminar el turno del ${fmtLong(slot.date)} a las ${slot.startTime}?`)) return;
     deleteDoc(doc(db, `artifacts/${appId}/availableSlots`, slot.id));
   };
 

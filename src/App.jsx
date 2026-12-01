@@ -3,6 +3,7 @@ import { signOut } from 'firebase/auth';
 import { db, auth, firebaseConfig } from './firebaseConfig.js';
 import { ROUTES } from './constants.js';
 import { AuthGate } from './components/AuthComponents.jsx';
+import { DialogHost } from './components/DialogHost.jsx';
 import { PrivacyProvider } from './context/PrivacyContext.jsx';
 import { lazyWithRetry } from './utils/lazyWithRetry.js';
 
@@ -137,5 +138,10 @@ export default function App() {
     );
   }
 
-  return <Suspense fallback={<RouteLoading />}>{content}</Suspense>;
+  return (
+    <>
+      <Suspense fallback={<RouteLoading />}>{content}</Suspense>
+      <DialogHost />
+    </>
+  );
 }

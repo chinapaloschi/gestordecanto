@@ -101,6 +101,7 @@ import QRCodeWithLogo from 'qrcode-with-logos';
 import QRCode from 'qrcode';
 
 import { CalendarShell, MoveConfirmationModal } from './CalendarComponents.jsx';
+import { appAlert, appConfirm } from '../utils/dialogs.js';
 
 
 const appId = firebaseConfig.appId;
@@ -428,7 +429,7 @@ const handleArchiveStudent = async (student) => {
 
     if (!student) return;
 
-    const confirmation = window.confirm(`¿Estás seguro de que deseas archivar a ${student.name}? El alumno se ocultará de la lista principal pero no se eliminará.`);
+    const confirmation = await appConfirm(`¿Estás seguro de que deseas archivar a ${student.name}? El alumno se ocultará de la lista principal pero no se eliminará.`);
 
     if (confirmation) {
 
@@ -1391,7 +1392,7 @@ const handleOpenRenewSubscriptionModal = async (student) => {
             });
 
         if (activeSlots.length === 0) {
-            alert(`Este alumno no tiene ninguna clase agendada en los últimos ${RENEWAL_ACTIVE_WINDOW_DAYS} días, así que no hay ningún abono activo para renovar.\n\nUsá "Programar" para armarle uno nuevo.`);
+            appAlert(`Este alumno no tiene ninguna clase agendada en los últimos ${RENEWAL_ACTIVE_WINDOW_DAYS} días, así que no hay ningún abono activo para renovar.\n\nUsá "Programar" para armarle uno nuevo.`);
             return;
         }
 
@@ -1517,7 +1518,7 @@ const handleOpenRenewSubscriptionModal = async (student) => {
 const handleDeleteRenewalPackage = async (student, pkg) => {
     if (!student?.id) return;
     const label = `${mapClassTypeToSpanish ? mapClassTypeToSpanish(pkg.classType) : pkg.classType} ${pkg.startTime}`;
-    if (!window.confirm(`¿Quitar el abono "${label}" de la renovación?\n\nNo se borran pagos ni clases. Si más adelante le agendás clases nuevas en ese horario, el abono vuelve a aparecer para renovar.`)) return;
+    if (!await appConfirm(`¿Quitar el abono "${label}" de la renovación?\n\nNo se borran pagos ni clases. Si más adelante le agendás clases nuevas en ese horario, el abono vuelve a aparecer para renovar.`)) return;
     try {
         // Antes se borraban los pagos de ese horario, pero el modal arma la
         // lista a partir de las clases agendadas (no de los pagos), así que
