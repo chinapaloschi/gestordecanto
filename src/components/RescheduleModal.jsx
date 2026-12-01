@@ -181,15 +181,14 @@ export function RescheduleModal({ db, appId, student, students = [], scheduledCl
           );
         })}
       </div>
-      <button onClick={onClose} className="mt-5 w-full py-3 rounded-xl bg-gray-900 text-white font-bold text-sm">Cerrar</button>
     </div>
   );
 
   if (!ref) return (
     <div className="bg-white rounded-xl p-6 text-center">
       <p className="text-4xl mb-2">📅</p>
-      <p className="font-semibold text-gray-800">{student?.name} no tiene clases futuras para mover.</p>
-      <button onClick={onClose} className="mt-4 px-4 py-2.5 rounded-xl bg-gray-100 text-gray-700 text-sm font-semibold">Cerrar</button>
+      <p className="font-semibold text-gray-800">{student?.name} no tiene clases de hoy en adelante para mover.</p>
+      <p className="text-sm text-gray-500 mt-1">Si le falta el abono del mes, renovalo primero.</p>
     </div>
   );
 
