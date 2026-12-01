@@ -884,7 +884,7 @@ export const StudentDetailsModal = ({
             {/* Secondary grid */}
             <div className="grid grid-cols-4 gap-1.5">
               <SecBtn icon={<IconRefresh/>}  label="Renovar"      onClick={() => handleAction(onOpenRenewSubscriptionModal, false)} iconColor="text-green-600" />
-              <SecBtn icon={<IconCalendar/>} label="Cambiar\nHorario" onClick={() => handleAction(onOpenRescheduleClassModal)} iconColor="text-orange-500" />
+              <SecBtn icon={<IconCalendar/>} label="Cambiar horario" onClick={() => handleAction(onOpenRescheduleClassModal)} iconColor="text-orange-500" />
               <SecBtn icon={<IconMusic/>}    label="Repertorio"   onClick={() => setShowRepertoire(true)} iconColor="text-purple-600" />
               <SecBtn icon={<IconReceipt/>}  label="Comprobantes" onClick={() => setShowReceipts(true)}  iconColor="text-slate-600" />
             </div>
