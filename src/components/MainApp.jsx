@@ -1194,9 +1194,16 @@ const studentsWithStats = React.useMemo(() => {
             ...studentUnpaidFlexCredits.map(p => ({ type: 'flex_credit', ...p })),
         ].sort((a, b) => (a.classDate || a.periodStartDate).localeCompare(b.classDate || b.periodStartDate));
 
-        const pendingBalance = unpaidItems.reduce((sum, item) => sum + (item.amount || item.price || 0), 0);
+        // Deuda = lo de este mes y meses anteriores. Lo ya cargado para meses
+        // que todavía no empezaron (ej. el abono de diciembre cargado a fin de
+        // noviembre) se puede cobrar igual, pero no cuenta como deuda.
+        const curYM = String(todayStr).slice(0, 7);
+        const itemYM = (it) => String(it.classDate || it.periodStartDate || '').slice(0, 7);
+        const dueItems = unpaidItems.filter(it => { const m = itemYM(it); return !m || m <= curYM; });
+        const upcomingBalance = unpaidItems.filter(it => !dueItems.includes(it)).reduce((sum, item) => sum + (item.amount || item.price || 0), 0);
+        const pendingBalance = dueItems.reduce((sum, item) => sum + (item.amount || item.price || 0), 0);
         const { total: pendingBalanceWithSurcharge, anyApplied: aplicaRecargoGeneral } = sumWithSurcharge(
-            unpaidItems,
+            dueItems,
             item => item.amount || item.price || 0,
             item => item.periodStartDate || item.classDate,
             hoy
@@ -1261,6 +1268,8 @@ const studentsWithStats = React.useMemo(() => {
             paidClassesThisMonthDetails,
             unpaidItems,
             hasAnyUnpaidItems: pendingBalance > 0,
+            hasAnyPendingCharge: unpaidItems.length > 0,
+            upcomingBalance,
             hasVisibleTickets,
             flexCredit,
             lastClassDate,
@@ -1892,29 +1901,7 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
 
 
 
-                {/* Logout (icono discreto arriba a la derecha) */}
-
-                <button
-
-                  onClick={async () => { try { await signOut(auth); } catch (e) { console.error('Error al cerrar sesión:', e); } }}
-
-                  title="Cerrar sesión"
-
-                  aria-label="Cerrar sesión"
-
-                  className="sm:hidden fixed top-4 right-3 z-50 text-gray-600 hover:text-gray-900 p-1.5 rounded-md focus:outline-none focus:ring-2 focus:ring-gray-300"
-
-                >
-
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" className="w-5 h-5 text-sm sm:text-base sm:text-sm text-gray-900" stroke="currentColor" strokeWidth="1.8">
-
-                    <path d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6A2.25 2.25 0 0 0 5.25 5.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15" strokeLinecap="round" strokeLinejoin="round"/>
-
-                    <path d="M12 9l3 3m0 0-3 3m3-3H3" strokeLinecap="round" strokeLinejoin="round"/>
-
-                  </svg>
-
-                </button>
+                {/* Cerrar sesión en celular: está al final del menú "Más" */}
 
 
 
@@ -1979,13 +1966,19 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
           );
         })}
       </div>
+
+      <button onClick={async () => { setShowMobileMoreMenu(false); try { await signOut(auth); } catch (e) { console.error(e); } }}
+        className="mt-5 w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-gray-200 text-gray-500 hover:text-red-600 hover:bg-red-50 text-sm font-semibold transition">
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+        Cerrar sesión
+      </button>
     </div>
   </div>
 )}
 
                 {/* Main Content */}
 
-                <div className="p-6 space-y-8 text-sm sm:text-base sm:text-sm text-gray-900">
+                <div className="p-3 sm:p-6 space-y-6 sm:space-y-8 text-sm sm:text-base sm:text-sm text-gray-900">
 
                     
 

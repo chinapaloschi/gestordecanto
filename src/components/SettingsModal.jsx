@@ -5,10 +5,10 @@ import { useBusinessRules, saveBusinessRules, DEFAULT_BUSINESS_RULES, MONTHS_ES 
 
 // Configuración del estudio: reglas de cobro que antes estaban fijas en el
 // código (recargo, matrícula, ventana de renovación) + acceso al tarifario.
-const inputCls = 'w-24 px-3 py-2 rounded-xl border border-gray-200 text-center text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-rose-300';
+const inputCls = 'w-20 px-2 py-2 rounded-xl border border-gray-200 text-center text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-rose-300';
 
 const Row = ({ title, help, children }) => (
-  <div className="flex items-center justify-between gap-4 py-3 border-b border-gray-100 last:border-0">
+  <div className="flex items-center justify-between gap-3 py-3 border-b border-gray-100 last:border-0">
     <div className="min-w-0">
       <p className="text-sm font-semibold text-gray-800">{title}</p>
       {help && <p className="text-xs text-gray-500 mt-0.5">{help}</p>}

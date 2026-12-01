@@ -589,7 +589,8 @@ export const StudentDetailsModal = ({
   const upcomingItems = allStudentPayments.filter(p => p.isPaidForPackage === false && p.periodStartDate && String(p.periodStartDate).slice(0, 7) > thisYM);
   const upcomingAmount = upcomingItems.reduce((n, p) => n + (Number(p.amount) || 0), 0);
   const upcomingMonth = upcomingItems[0] ? new Date(upcomingItems[0].periodStartDate + 'T12:00:00').toLocaleDateString('es-AR', { month: 'long' }) : '';
-  const debtNow = Math.max(debt - upcomingAmount, 0);
+  // pendingBalance ya viene sin lo de meses próximos (ver MainApp).
+  const debtNow = debt;
   const hasDebt = debtNow > 0;
   const waNumberRaw = localStudent.whatsapp || localStudent.contactInfo || '';
   const hasWa = isValidArgWhatsappNumber(waNumberRaw);
@@ -815,8 +816,8 @@ export const StudentDetailsModal = ({
         <div className="md:border-r md:border-gray-100">
 
         {/* HEADER: foto + nombre + estado */}
-        <div className={`px-5 pt-5 pb-4 ${hasDebt ? 'bg-rose-50' : 'bg-emerald-50'}`}>
-          <div className="flex items-center gap-4">
+        <div className={`px-4 sm:px-5 pt-4 sm:pt-5 pb-4 ${hasDebt ? 'bg-rose-50' : 'bg-emerald-50'}`}>
+          <div className="flex items-center gap-3 sm:gap-4">
             <div className="flex-shrink-0">
               <ProfilePictureUploader db={db} appId={appId} student={localStudent} setStudent={setLocalStudent} />
             </div>
@@ -927,10 +928,10 @@ export const StudentDetailsModal = ({
           <div className="grid grid-cols-3 gap-2">
             <button
               onClick={() => handleAction(onOpenMarkPaymentModal)}
-              disabled={!localStudent.hasAnyUnpaidItems}
-              title={localStudent.hasAnyUnpaidItems ? 'Marcar un pago' : 'No tiene nada pendiente de cobro'}
+              disabled={!(localStudent.hasAnyPendingCharge ?? localStudent.hasAnyUnpaidItems)}
+              title={(localStudent.hasAnyPendingCharge ?? localStudent.hasAnyUnpaidItems) ? 'Marcar un pago' : 'No tiene nada pendiente de cobro'}
               className={`flex flex-col items-center justify-center gap-1 py-3 rounded-xl font-bold text-xs transition
-                ${localStudent.hasAnyUnpaidItems ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-100' : 'bg-gray-100 text-gray-300 cursor-default'}`}>
+                ${(localStudent.hasAnyPendingCharge ?? localStudent.hasAnyUnpaidItems) ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-100' : 'bg-gray-100 text-gray-300 cursor-default'}`}>
               <IconCreditCard /> Marcar pago
             </button>
             <button onClick={() => handleAction(onOpenRenewSubscriptionModal, false)}

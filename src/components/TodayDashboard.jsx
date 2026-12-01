@@ -297,6 +297,8 @@ function TodayClasses({ classes, students, db, appId, onOpenAttendance }) {
   };
   const ringFor = (st) => st === 'p' ? 'ring-green-500' : st === 'a' ? 'ring-rose-500' : st === 'mix' ? 'ring-amber-400' : 'ring-gray-200';
 
+  // Que entren todas sin pisarse: más clases = fotos un poco más chicas.
+  const av = slots.length <= 5 ? 40 : slots.length <= 7 ? 34 : 30;
   return (
     <div className="space-y-3">
       <p className="text-[11px] text-gray-500 -mt-1">
@@ -305,7 +307,7 @@ function TodayClasses({ classes, students, db, appId, onOpenAttendance }) {
 
       {/* Línea del día */}
       <div className="bg-white border border-gray-100 rounded-2xl px-2 py-3 overflow-x-auto">
-        <div className="flex items-start gap-1" style={{ minWidth: slots.length > 10 ? slots.length * 52 : undefined }}>
+        <div className="flex items-start gap-1.5" style={{ minWidth: slots.length > 8 ? slots.length * 44 : undefined }}>
           {slots.map((g, i) => {
             const isGroup = g.length > 1 || (g[0].studentType && g[0].studentType !== 'individual');
             const st = slotState(g);
@@ -320,13 +322,13 @@ function TodayClasses({ classes, students, db, appId, onOpenAttendance }) {
                 onLong={() => onOpenAttendance && onOpenAttendance(g)}
                 title={isGroup ? `${mapClassTypeToSpanish(first.studentType)} · ${g.length} alumnos` : (stu?.name || first.studentName)}
                 className="flex-1 min-w-0 flex flex-col items-center gap-1 select-none touch-manipulation">
-                <span className={`relative rounded-full ${isNow ? 'outline outline-2 outline-offset-[5px] outline-violet-500' : ''}`}>
+                <span className={`relative rounded-full ${isNow ? 'outline outline-2 outline-offset-[4px] outline-violet-500' : ''}`}>
                   {isGroup ? (
-                    <span className={`w-10 h-10 rounded-full ring-[3px] ring-offset-1 ${ringFor(st)} bg-violet-50 text-violet-700 flex items-center justify-center text-xs font-black`}>
+                    <span style={{ width: av, height: av }} className={`rounded-full ring-[3px] ring-offset-1 ${ringFor(st)} bg-violet-50 text-violet-700 flex items-center justify-center text-xs font-black`}>
                       {g.length}
                     </span>
                   ) : (
-                    <Face stu={stu} name={stu?.name || first.studentName} ringCls={ringFor(st)} dim={st === 'a'} />
+                    <Face stu={stu} name={stu?.name || first.studentName} size={av} ringCls={ringFor(st)} dim={st === 'a'} />
                   )}
                   {debt && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 border-2 border-white" />}
                 </span>
