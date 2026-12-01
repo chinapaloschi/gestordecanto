@@ -21,6 +21,12 @@ const dayName = (dateStr) => new Date(dateStr + 'T12:00:00').toLocaleDateString(
 const monthKey = (dateStr) => String(dateStr || '').slice(0, 7);
 const dowLabel = (dow) => daysOfWeekFull.find(d => Number(d.value) === Number(dow))?.label || '';
 const isOpenClass = (c, today) => c && c.status !== 'cancelled' && (c.attendanceStatus == null) && c.classDate >= today;
+// Clases pasadas que se pueden recuperar: sin marcar o ausente, de los últimos 60 días.
+const PAST_DAYS = 60;
+const isRecoverable = (c, today, minDate) => c && c.status !== 'cancelled' && c.classDate < today && c.classDate >= minDate &&
+  (c.attendanceStatus == null || String(c.attendanceStatus).toLowerCase().startsWith('ausen'));
+const isAbsentStatus = (st) => String(st || '').toLowerCase().startsWith('ausen');
+const tsToDate = (v) => (v?.toDate ? v.toDate() : v ? new Date(v) : null);
 
 const REASONS = [
   { id: 'illness', label: '🤒 Enfermedad' },
@@ -35,14 +41,43 @@ const inp = 'w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:
 export function RescheduleModal({ db, appId, student, students = [], scheduledClasses = [], blockedSlots = [], showMessage, onClose }) {
   const today = getLocalToday();
 
+  const minPast = React.useMemo(() => { const d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() - PAST_DAYS); return toLocalYYYYMMDD(d); }, [today]);
+  const [showPast, setShowPast] = React.useState(false);
+  const sortCls = (a, b) => a.classDate.localeCompare(b.classDate) || String(a.startTime).localeCompare(String(b.startTime));
   const myClasses = React.useMemo(() => (scheduledClasses || [])
     .filter(c => c.studentId === student?.id && isOpenClass(c, today))
-    .sort((a, b) => a.classDate.localeCompare(b.classDate) || String(a.startTime).localeCompare(String(b.startTime))),
-  [scheduledClasses, student?.id, today]);
+    .sort(sortCls),
+  [scheduledClasses, student?.id, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pastClasses = React.useMemo(() => (scheduledClasses || [])
+    .filter(c => c.studentId === student?.id && isRecoverable(c, today, minPast))
+    .sort(sortCls).reverse(),
+  [scheduledClasses, student?.id, today, minPast]); // eslint-disable-line react-hooks/exhaustive-deps
+  const selectable = showPast ? [...pastClasses, ...myClasses] : myClasses;
+
+  // Último cambio de horario de este alumno que todavía se puede deshacer
+  // (las clases siguen donde las dejó ese cambio).
+  const lastChange = React.useMemo(() => {
+    const byBatch = new Map();
+    (scheduledClasses || []).forEach(c => {
+      if (c.studentId !== student?.id) return;
+      const hist = Array.isArray(c.rescheduleHistory) ? c.rescheduleHistory : [];
+      const last = hist[hist.length - 1];
+      if (!last || !last.batchId || last.undo) return;
+      if (c.classDate !== last.toDate || c.startTime !== last.toTime) return;
+      if (!byBatch.has(last.batchId)) byBatch.set(last.batchId, { batchId: last.batchId, at: tsToDate(last.at), items: [] });
+      byBatch.get(last.batchId).items.push({ cls: c, h: last });
+    });
+    const all = [...byBatch.values()].sort((a, b) => (b.at?.getTime() || 0) - (a.at?.getTime() || 0));
+    const latest = all[0];
+    if (!latest) return null;
+    const ageDays = latest.at ? (Date.now() - latest.at.getTime()) / 86400000 : 0;
+    return ageDays <= 30 ? latest : null;
+  }, [scheduledClasses, student?.id]);
 
   const [mode, setMode] = React.useState('one');
   const [refId, setRefId] = React.useState(myClasses[0]?.id || '');
-  const ref = myClasses.find(c => c.id === refId) || myClasses[0] || null;
+  const ref = selectable.find(c => c.id === refId) || myClasses[0] || selectable[0] || null;
+  const refIsPast = !!ref && ref.classDate < today;
 
   const [newDate, setNewDate] = React.useState(ref?.classDate || '');
   const [newDow, setNewDow] = React.useState(ref ? String(dowOf(ref.classDate)) : '1');
@@ -56,7 +91,8 @@ export function RescheduleModal({ db, appId, student, students = [], scheduledCl
   // Al cambiar la clase de referencia, arrancar desde sus valores.
   React.useEffect(() => {
     if (!ref) return;
-    setNewDate(ref.classDate); setNewTime(ref.startTime);
+    setNewDate(ref.classDate < today ? today : ref.classDate); setNewTime(ref.startTime);
+    if (ref.classDate < today) setMode('one');
     setNewDow(String(dowOf(ref.classDate))); setFromDate(ref.classDate);
     setExcluded(new Set());
   }, [ref?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -103,6 +139,7 @@ export function RescheduleModal({ db, appId, student, students = [], scheduledCl
         const cross = others.find(o => o.classDate === toDate && o.startTime === newTime && isGroupish(o.studentType) && isGroupish(cls.studentType) && o.studentType !== cls.studentType);
         if (cross) warnings.push(`A esa hora hay una clase ${mapClassTypeToSpanish(cross.studentType)}`);
         if (monthKey(toDate) !== monthKey(cls.classDate)) warnings.push('Pasa a otro mes (sigue contando para el pago del mes original)');
+        if (cls.classDate < today) warnings.push(isAbsentStatus(cls.attendanceStatus) ? 'Recupera una clase en la que estuvo ausente' : 'Recupera una clase pasada sin marcar');
         if (toDate === cls.classDate && newTime === cls.startTime) blocking.push('Queda igual');
       }
       return { cls, toDate, toTime: newTime, toEnd: fromMin(end), blocking, warnings };
@@ -123,13 +160,20 @@ export function RescheduleModal({ db, appId, student, students = [], scheduledCl
     setSaving(true);
     try {
       const at = new Date();
+      const batchId = `${at.getTime()}-${Math.random().toString(36).slice(2, 7)}`;
       for (let i = 0; i < willMove.length; i += 400) {
         const batch = writeBatch(db);
         for (const p of willMove.slice(i, i + 400)) {
+          const recovering = p.cls.classDate < today;
           batch.update(doc(db, `artifacts/${appId}/scheduledClasses`, p.cls.id), {
             classDate: p.toDate, startTime: p.toTime, endTime: p.toEnd,
             rescheduleReason: reason || null, rescheduledAt: at,
-            rescheduleHistory: arrayUnion({ fromDate: p.cls.classDate, fromTime: p.cls.startTime, toDate: p.toDate, toTime: p.toTime, reason: reason || null, at }),
+            ...(recovering ? { attendanceStatus: null, recoveredFrom: p.cls.classDate } : {}),
+            rescheduleHistory: arrayUnion({
+              batchId, fromDate: p.cls.classDate, fromTime: p.cls.startTime, fromEnd: p.cls.endTime || null,
+              fromAttendance: p.cls.attendanceStatus ?? null,
+              toDate: p.toDate, toTime: p.toTime, reason: reason || null, at,
+            }),
           });
         }
         await batch.commit();
@@ -143,11 +187,53 @@ export function RescheduleModal({ db, appId, student, students = [], scheduledCl
         if (!byStudent.has(sid)) byStudent.set(sid, { sid, name: p.cls.studentName, items: [] });
         byStudent.get(sid).items.push(p);
       }
-      setDone([...byStudent.values()]);
+      setDone({ entries: [...byStudent.values()], batchId, moved: willMove.map(p => ({ cls: p.cls, toDate: p.toDate, toTime: p.toTime })) });
     } catch (e) {
       showMessage?.('No se pudo reprogramar: ' + e.message, 'error');
     } finally { setSaving(false); }
   };
+
+  // Deshacer: vuelve cada clase a donde estaba (fecha, hora y asistencia).
+  // Solo toca las que siguen donde las dejó el cambio; si alguna se volvió a
+  // mover o se marcó asistencia después, queda como está.
+  const [undoing, setUndoing] = React.useState(false);
+  const undoItems = async (items, label) => {
+    if (!items?.length) return;
+    setUndoing(true);
+    try {
+      const at = new Date();
+      let restored = 0, skipped = 0;
+      for (let i = 0; i < items.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const it of items.slice(i, i + 400)) {
+          const current = (scheduledClasses || []).find(c => c.id === it.id) || it.current;
+          if (current && (current.classDate !== it.toDate || current.startTime !== it.toTime || current.attendanceStatus != null)) { skipped++; continue; }
+          const dur = Number(current?.duration) || 60;
+          batch.update(doc(db, `artifacts/${appId}/scheduledClasses`, it.id), {
+            classDate: it.fromDate, startTime: it.fromTime, endTime: it.fromEnd || fromMin(toMin(it.fromTime) + dur),
+            attendanceStatus: it.fromAttendance ?? null,
+            rescheduleReason: null, rescheduledAt: null, recoveredFrom: null,
+            rescheduleHistory: arrayUnion({ batchId: it.batchId || null, undo: true, fromDate: it.toDate, fromTime: it.toTime, toDate: it.fromDate, toTime: it.fromTime, at }),
+          });
+          restored++;
+        }
+        await batch.commit();
+      }
+      showMessage?.(`↩️ ${label}: ${restored} clase${restored !== 1 ? 's' : ''} volvieron a su horario.${skipped ? ` ${skipped} ya se habían cambiado de nuevo y quedaron como están.` : ''}`, skipped ? 'info' : 'success');
+      onClose?.();
+    } catch (e) {
+      showMessage?.('No se pudo deshacer: ' + e.message, 'error');
+    } finally { setUndoing(false); }
+  };
+  const undoJustDone = () => undoItems(done.moved.map(m => ({
+    id: m.cls.id, batchId: done.batchId, current: { ...m.cls, classDate: m.toDate, startTime: m.toTime, attendanceStatus: null },
+    fromDate: m.cls.classDate, fromTime: m.cls.startTime, fromEnd: m.cls.endTime, fromAttendance: m.cls.attendanceStatus ?? null,
+    toDate: m.toDate, toTime: m.toTime,
+  })), 'Cambio deshecho');
+  const undoLast = () => lastChange && undoItems(lastChange.items.map(({ cls, h }) => ({
+    id: cls.id, batchId: h.batchId, fromDate: h.fromDate, fromTime: h.fromTime, fromEnd: h.fromEnd, fromAttendance: h.fromAttendance ?? null,
+    toDate: h.toDate, toTime: h.toTime,
+  })), 'Último cambio deshecho');
 
   const waLinkFor = (entry) => {
     const st = (students || []).find(s => s.id === entry.sid) || (entry.sid === student?.id ? student : null);
@@ -166,7 +252,7 @@ export function RescheduleModal({ db, appId, student, students = [], scheduledCl
       <h2 className="text-lg font-black text-gray-900">Listo, horario cambiado</h2>
       <p className="text-sm text-gray-500 mt-1">Avisales por WhatsApp (se abre con el mensaje armado):</p>
       <div className="mt-4 space-y-2">
-        {done.map(entry => {
+        {done.entries.map(entry => {
           const link = waLinkFor(entry);
           return (
             <div key={entry.sid} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-gray-100">
@@ -181,14 +267,41 @@ export function RescheduleModal({ db, appId, student, students = [], scheduledCl
           );
         })}
       </div>
+      <button type="button" onClick={undoJustDone} disabled={undoing}
+        className="mt-5 w-full py-3 rounded-xl border border-gray-200 text-gray-700 text-sm font-bold hover:bg-gray-50 disabled:opacity-50">
+        {undoing ? 'Deshaciendo…' : '↩️ Deshacer este cambio'}
+      </button>
+      <p className="text-[11px] text-gray-400 text-center mt-1.5">Si te equivocaste, vuelve todo como estaba. También podés deshacerlo después desde "Cambiar horario".</p>
+    </div>
+  );
+
+  const lastChangeBanner = lastChange && (
+    <div className="flex items-center gap-3 p-3 rounded-xl bg-amber-50 border border-amber-200">
+      <div className="flex-1 min-w-0 text-xs text-amber-900">
+        <p className="font-bold">Último cambio de horario{lastChange.at ? ` (${lastChange.at.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })})` : ''}</p>
+        <p className="truncate">
+          {lastChange.items.length} clase{lastChange.items.length !== 1 ? 's' : ''}: {formatDateToDDMMYYYY(lastChange.items[0].h.fromDate)} {lastChange.items[0].h.fromTime} → {formatDateToDDMMYYYY(lastChange.items[0].h.toDate)} {lastChange.items[0].h.toTime}{lastChange.items.length > 1 ? '…' : ''}
+        </p>
+      </div>
+      <button type="button" onClick={undoLast} disabled={undoing}
+        className="px-3 py-2 rounded-lg bg-white border border-amber-300 text-amber-800 text-xs font-bold flex-shrink-0 disabled:opacity-50">
+        {undoing ? '…' : 'Deshacer'}
+      </button>
     </div>
   );
 
   if (!ref) return (
-    <div className="bg-white rounded-xl p-6 text-center">
-      <p className="text-4xl mb-2">📅</p>
-      <p className="font-semibold text-gray-800">{student?.name} no tiene clases de hoy en adelante para mover.</p>
-      <p className="text-sm text-gray-500 mt-1">Si le falta el abono del mes, renovalo primero.</p>
+    <div className="bg-white rounded-xl p-6 text-center space-y-3">
+      <p className="text-4xl">📅</p>
+      <p className="font-semibold text-gray-800">{student?.name} no tiene clases para mover.</p>
+      <p className="text-sm text-gray-500">Si le falta el abono del mes, renovalo primero.</p>
+      {pastClasses.length > 0 && (
+        <button type="button" onClick={() => setShowPast(true)}
+          className="w-full py-2.5 rounded-xl bg-orange-500 text-white text-sm font-bold">
+          Recuperar una clase pasada ({pastClasses.length})
+        </button>
+      )}
+      {lastChangeBanner}
     </div>
   );
 
@@ -200,26 +313,48 @@ export function RescheduleModal({ db, appId, student, students = [], scheduledCl
       </div>
 
       <div className="p-5 space-y-5">
+        {lastChangeBanner}
+
         {/* 1. Clase de referencia */}
         <div>
-          <label className={lbl}>Clase</label>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className={lbl + ' !mb-0'}>Clase</label>
+            {pastClasses.length > 0 && (
+              <button type="button" onClick={() => { setShowPast(v => !v); if (showPast && refIsPast) setRefId(myClasses[0]?.id || ''); }}
+                className={`text-[11px] font-bold px-2 py-1 rounded-lg ${showPast ? 'bg-orange-100 text-orange-700' : 'text-orange-600 hover:bg-orange-50'}`}>
+                {showPast ? '✓ ' : ''}Recuperar clase pasada ({pastClasses.length})
+              </button>
+            )}
+          </div>
           <select value={ref.id} onChange={e => setRefId(e.target.value)} className={inp}>
-            {myClasses.map(c => (
-              <option key={c.id} value={c.id}>
-                {dayName(c.classDate)} {formatDateToDDMMYYYY(c.classDate)} · {c.startTime} hs · {mapClassTypeToSpanish(c.studentType)}{c.isPaid ? '' : ' · sin pagar'}
-              </option>
-            ))}
+            {showPast && pastClasses.length > 0 && (
+              <optgroup label="Pasadas (sin marcar o ausente)">
+                {pastClasses.map(c => (
+                  <option key={c.id} value={c.id}>
+                    {dayName(c.classDate)} {formatDateToDDMMYYYY(c.classDate)} · {c.startTime} hs · {isAbsentStatus(c.attendanceStatus) ? 'ausente' : 'sin marcar'}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="Próximas">
+              {myClasses.map(c => (
+                <option key={c.id} value={c.id}>
+                  {dayName(c.classDate)} {formatDateToDDMMYYYY(c.classDate)} · {c.startTime} hs · {mapClassTypeToSpanish(c.studentType)}{c.isPaid ? '' : ' · sin pagar'}
+                </option>
+              ))}
+            </optgroup>
           </select>
+          {refIsPast && <p className="text-xs text-orange-700 mt-1.5">Elegí la fecha nueva para recuperarla. La asistencia vuelve a "sin marcar".</p>}
         </div>
 
         {/* 2. Alcance */}
         <div>
           <label className={lbl}>Qué mover</label>
-          <div className={`grid gap-1.5 ${canGroup ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          <div className={`grid gap-1.5 ${refIsPast ? 'grid-cols-1' : canGroup ? 'grid-cols-3' : 'grid-cols-2'}`}>
             {[
               { id: 'one', label: 'Solo esta clase' },
-              { id: 'series', label: 'Sus clases de este horario' },
-              ...(canGroup ? [{ id: 'group', label: `Todo el ${normalizeClassType(ref.studentType) === 'choir' ? 'coro' : 'grupo'}` }] : []),
+              ...(!refIsPast ? [{ id: 'series', label: 'Sus clases de este horario' }] : []),
+              ...(canGroup && !refIsPast ? [{ id: 'group', label: `Todo el ${normalizeClassType(ref.studentType) === 'choir' ? 'coro' : 'grupo'}` }] : []),
             ].map(o => (
               <button key={o.id} type="button" onClick={() => { setMode(o.id); setExcluded(new Set()); }}
                 className={`py-2.5 px-2 rounded-xl text-xs font-bold border transition ${mode === o.id ? 'bg-orange-500 text-white border-orange-500' : 'bg-white text-gray-600 border-gray-200 hover:border-orange-300'}`}>
