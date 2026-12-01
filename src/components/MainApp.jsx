@@ -2026,6 +2026,8 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
   onOpenAttendance={(classGroup) => { setSelectedClassForAttendance(classGroup); setShowAttendanceModal(true); }}
   onOpenReceipts={() => openAdminPanel('receipts')}
   onFilterDebtors={() => setDebtorsFilterTrigger(t => t + 1)}
+  onOpenStudent={(stu) => handleOpenStudentDetailsModal(stu)}
+  onMarkPayment={(stu) => handleOpenMarkPaymentModal(stu)}
 />
 
 <CalendarShell>

@@ -388,7 +388,8 @@ function TodayClasses({ classes, students, db, appId, onOpenAttendance }) {
 }
 
 // ── Resumen del mes (plata) ───────────────────────────────────────────────────
-function MonthMoneyCard({ metrics, mesNombre, mesSiguiente }) {
+function MonthMoneyCard({ metrics, mesNombre, mesSiguiente, onOpenStudent, onMarkPayment }) {
+  const [showOverdue, setShowOverdue] = useState(false);
   const { amountsHidden } = useAmountsHidden();
   const money = (v) => amountsHidden ? '••••••' : formatMoneyAr(v);
   const total = metrics.totalIfAllPaid || 0;
@@ -414,7 +415,33 @@ function MonthMoneyCard({ metrics, mesNombre, mesSiguiente }) {
         <span className="text-rose-600">Falta <b>{money(metrics.pendingAmount)}</b></span>
       </div>
       {metrics.overdueAmount > 0 && (
-        <p className="text-[11px] text-gray-400 text-right mt-0.5">incluye {money(metrics.overdueAmount)} de meses anteriores</p>
+        <div className="text-right mt-0.5">
+          <button type="button" onClick={() => setShowOverdue(v => !v)} className="text-[11px] text-gray-500 hover:text-rose-600">
+            incluye <b>{money(metrics.overdueAmount)}</b> de meses anteriores · <span className="underline">{showOverdue ? 'ocultar' : 'ver quiénes'}</span>
+          </button>
+        </div>
+      )}
+      {showOverdue && (metrics.overdueList || []).length > 0 && (
+        <div className="mt-2 rounded-xl border border-rose-100 bg-rose-50/40 divide-y divide-rose-100">
+          {metrics.overdueList.map(({ stu, items, total }) => (
+            <div key={stu.id} className="flex items-center gap-3 px-3 py-2.5">
+              <span className="w-8 h-8 rounded-full overflow-hidden bg-gray-100 flex-shrink-0 flex items-center justify-center text-[11px] font-bold text-gray-500">
+                {stu.photoURL ? <img src={stu.photoURL} alt="" className="w-full h-full object-cover" /> : (stu.name || '?').split(' ').map(w => w[0]).slice(0, 2).join('')}
+              </span>
+              <button type="button" onClick={() => onOpenStudent && onOpenStudent(stu)} className="flex-1 min-w-0 text-left">
+                <p className="text-sm font-semibold text-gray-900 truncate">{stu.name}</p>
+                <p className="text-[11px] text-gray-500 truncate">
+                  {items.map(it => `${it.kind} ${new Date(it.ym + '-15T12:00:00').toLocaleDateString('es-AR', { month: 'long' })}`).join(' · ')}
+                </p>
+              </button>
+              <span className="text-sm font-semibold text-rose-700 tabular-nums">{money(total)}</span>
+              {onMarkPayment && (
+                <button type="button" onClick={() => onMarkPayment(stu)}
+                  className="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold flex-shrink-0">Cobrar</button>
+              )}
+            </div>
+          ))}
+        </div>
       )}
       {metrics.nextMonthLoaded > 0 && (
         <div className="border-t border-gray-100 mt-3 pt-3 flex items-center gap-2 text-xs">
@@ -484,7 +511,7 @@ function PendingAlerts({ studentsWithStats, pendingReceiptsCount, onOpenReceipts
 // ── Componente principal ──────────────────────────────────────────────────────
 export function TodayDashboard({
   studentsWithStats, scheduledClasses, allPayments,
-  db, appId, onOpenAttendance, onOpenReceipts, onFilterDebtors,
+  db, appId, onOpenAttendance, onOpenReceipts, onFilterDebtors, onOpenStudent, onMarkPayment,
 }) {
   const [pendingReceipts, setPendingReceipts] = useState(0);
   const today = todayKey();
@@ -532,9 +559,21 @@ export function TodayDashboard({
       if (c.scheduleType !== 'single' || !c.isPaid || c.status === 'cancelled') return;
       add(paidBy, ymOf(c.classDate), Number(c.paidAmount ?? c.price) || 0);
     });
+    const overdueMap = new Map();
     (studentsWithStats || []).filter(s => !s.isArchived).forEach(s => {
-      (s.unpaidItems || []).forEach(it => add(pendBy, ymOf(it.classDate || it.periodStartDate), Number(it.amount || it.price) || 0));
+      (s.unpaidItems || []).forEach(it => {
+        const ym = ymOf(it.classDate || it.periodStartDate);
+        const amt = Number(it.amount || it.price) || 0;
+        add(pendBy, ym, amt);
+        if (ym && ym < month && amt > 0) {
+          if (!overdueMap.has(s.id)) overdueMap.set(s.id, { stu: s, items: [], total: 0 });
+          const e = overdueMap.get(s.id);
+          e.items.push({ ym, amount: amt, kind: it.type === 'class' ? 'Clase suelta' : it.type === 'flex_credit' ? 'Abono flexible' : 'Abono' });
+          e.total += amt;
+        }
+      });
     });
+    const overdueList = [...overdueMap.values()].sort((a, b) => b.total - a.total);
     const revenue = paidBy[month] || 0;
     // Por cobrar = este mes + meses anteriores atrasados (no los próximos).
     const pendingAmount = Object.entries(pendBy).filter(([ym]) => ym <= month).reduce((a, [, v]) => a + v, 0);
@@ -567,7 +606,7 @@ export function TodayDashboard({
       } catch { return false; }
     }).length;
 
-    return { active, revenue, rate, weekClasses, pendingAmount, overdueAmount, totalIfAllPaid, nextMonthLoaded, nextMonthPaid, unmarkedCount };
+    return { active, revenue, rate, weekClasses, pendingAmount, overdueAmount, overdueList, totalIfAllPaid, nextMonthLoaded, nextMonthPaid, unmarkedCount };
   }, [studentsWithStats, allPayments, scheduledClasses, month]);
 
   const [open, setOpen] = useState(true);
@@ -622,7 +661,7 @@ export function TodayDashboard({
           )}
 
           {/* Resumen del mes */}
-          <MonthMoneyCard metrics={metrics} mesNombre={mesNombre} mesSiguiente={mesSiguiente} />
+          <MonthMoneyCard metrics={metrics} mesNombre={mesNombre} mesSiguiente={mesSiguiente} onOpenStudent={onOpenStudent} onMarkPayment={onMarkPayment} />
           <div className="grid grid-cols-3 gap-2">
             <SmallStat label="Alumnos activos" value={metrics.active} />
             <SmallStat label="Asistencia" value={`${metrics.rate}%`} />
