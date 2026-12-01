@@ -194,7 +194,7 @@ function MetricCard({ icon, value, label, color = 'gray', sub = '', isMoney = fa
       <div className={`mb-1.5 ${c.icon}`}>{icon}</div>
       <div className={`font-ticket text-xl font-semibold leading-none tabular-nums ${c.val}`}>{isMoney && amountsHidden ? '••••••' : value}</div>
       <div className="text-[11px] font-medium text-gray-500 mt-1 leading-tight">{label}</div>
-      {sub && <div className="text-[10px] text-gray-400 mt-0.5">{sub}</div>}
+      {sub && !(isMoney && amountsHidden) && <div className="text-[10px] text-gray-400 mt-0.5">{sub}</div>}
       <MiniWave bars={[40, 75, 55, 95]} className={c.val} />
     </div>
   );
@@ -344,16 +344,38 @@ export function TodayDashboard({
   // Métricas del mes
   const metrics = useMemo(() => {
     const active   = (studentsWithStats || []).filter(s => !s.isArchived).length;
-    const monthPay = (allPayments || []).filter(p => {
-      const d = p.paidAt?.toDate ? p.paidAt.toDate() : p.paidAt ? new Date(p.paidAt) : null;
-      return d && `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}` === month && p.amount > 0;
+    // Todo se asigna al MES AL QUE CORRESPONDE el cobro (el mes del abono o
+    // de la clase), no al día en que se pagó ni en que se cargó. Así el abono
+    // de diciembre cargado/pagado a fin de noviembre no infla noviembre.
+    const ymOf = (v) => {
+      if (!v) return '';
+      if (typeof v === 'string') return v.slice(0, 7);
+      const d = v.toDate ? v.toDate() : new Date(v);
+      return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    };
+    const nm = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
+    const paidBy = {}, pendBy = {};
+    const add = (obj, ym, v) => { if (ym && v > 0) obj[ym] = (obj[ym] || 0) + v; };
+    (allPayments || []).forEach(p => {
+      const amt = Number(p.amount) || 0;
+      if (amt <= 0 || !p.paidAt) return;
+      add(paidBy, ymOf(p.periodStartDate) || ymOf(p.classDate) || ymOf(p.paidAt), amt);
     });
-    const revenue = monthPay.reduce((a, p) => a + (Number(p.amount) || 0), 0);
-
-    const pendingAmount = (studentsWithStats || [])
-      .filter(s => !s.isArchived && (s.pendingBalance || 0) > 0)
-      .reduce((sum, s) => sum + (s.pendingBalance || 0), 0);
-    const totalIfAllPaid = revenue + pendingAmount;
+    // Clases sueltas: el cobro se guarda en la propia clase (no en payments).
+    (scheduledClasses || []).forEach(c => {
+      if (c.scheduleType !== 'single' || !c.isPaid || c.status === 'cancelled') return;
+      add(paidBy, ymOf(c.classDate), Number(c.paidAmount ?? c.price) || 0);
+    });
+    (studentsWithStats || []).filter(s => !s.isArchived).forEach(s => {
+      (s.unpaidItems || []).forEach(it => add(pendBy, ymOf(it.classDate || it.periodStartDate), Number(it.amount || it.price) || 0));
+    });
+    const revenue = paidBy[month] || 0;
+    // Por cobrar = este mes + meses anteriores atrasados (no los próximos).
+    const pendingAmount = Object.entries(pendBy).filter(([ym]) => ym <= month).reduce((a, [, v]) => a + v, 0);
+    const overdueAmount = Object.entries(pendBy).filter(([ym]) => ym < month).reduce((a, [, v]) => a + v, 0);
+    const totalIfAllPaid = revenue + (pendBy[month] || 0);
+    const nextMonthLoaded = (paidBy[nm] || 0) + (pendBy[nm] || 0);
+    const nextMonthPaid = paidBy[nm] || 0;
 
     const monthClasses = (scheduledClasses || []).filter(c =>
       (c.classDate || '').startsWith(month) && c.status !== 'cancelled'
@@ -379,10 +401,12 @@ export function TodayDashboard({
       } catch { return false; }
     }).length;
 
-    return { active, revenue, rate, weekClasses, pendingAmount, totalIfAllPaid, unmarkedCount };
+    return { active, revenue, rate, weekClasses, pendingAmount, overdueAmount, totalIfAllPaid, nextMonthLoaded, nextMonthPaid, unmarkedCount };
   }, [studentsWithStats, allPayments, scheduledClasses, month]);
 
   const [open, setOpen] = useState(true);
+  const mesNombre = new Date().toLocaleDateString('es-AR', { month: 'long' });
+  const mesSiguiente = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + 1); const m = d.toLocaleDateString('es-AR', { month: 'long' }); return m.charAt(0).toUpperCase() + m.slice(1); })();
 
   return (
     <div className="mb-4 bg-white rounded-2xl border border-ink/5 shadow-sm overflow-hidden">
@@ -438,13 +462,13 @@ export function TodayDashboard({
               value={metrics.active} label="Alumnos activos" color="blue" />
             <MetricCard
               icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>}
-              value={formatMoneyAr(metrics.revenue)} label="Cobrado este mes" color="green" isMoney />
+              value={formatMoneyAr(metrics.revenue)} label={`Cobrado de ${mesNombre}`} color="green" isMoney />
             <MetricCard
               icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>}
-              value={formatMoneyAr(metrics.pendingAmount)} label="Por cobrar" color="rose" isMoney />
+              value={formatMoneyAr(metrics.pendingAmount)} label="Por cobrar" sub={metrics.overdueAmount > 0 ? `incluye ${formatMoneyAr(metrics.overdueAmount)} atrasado` : ''} color="rose" isMoney />
             <MetricCard
               icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>}
-              value={formatMoneyAr(metrics.totalIfAllPaid)} label="Facturación del mes" color="purple" isMoney />
+              value={formatMoneyAr(metrics.totalIfAllPaid)} label={`Facturación de ${mesNombre}`} sub={metrics.nextMonthLoaded > 0 ? `${mesSiguiente}: ${formatMoneyAr(metrics.nextMonthLoaded)} cargado aparte` : ''} color="purple" isMoney />
             <MetricCard
               icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>}
               value={`${metrics.rate}%`} label="Asistencia del mes" color={metrics.rate >= 70 ? 'green' : 'amber'} />
