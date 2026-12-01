@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection as fsCollection, doc, getDoc, getDocs, addDoc, deleteDoc, updateDoc, setDoc, deleteField, increment, query, where, orderBy, limit, limitToLast, serverTimestamp } from 'firebase/firestore';
+import { collection as fsCollection, doc, getDoc, getDocs, addDoc, deleteDoc, updateDoc, setDoc, deleteField, increment, query, where, orderBy, limit, serverTimestamp } from 'firebase/firestore';
 import { Modal } from './Modal.jsx';
 import { formatMoneyAr, parseMoneyAr } from '../utils/money.js';
 import { isValidArgWhatsappNumber, buildWhatsappLink } from '../utils/whatsapp.js';
@@ -126,12 +126,12 @@ const classTypeLabel = (t) => (t === 'group' || t === 'grupal') ? 'Grupal' : (t 
 // sueltas (montos que no son comparables entre sí). Los registros manuales
 // siguen disponibles para anotar un aumento antes de que exista el primer
 // pago con el monto nuevo.
-const PriceIncreaseHistory = ({ db, appId, studentId, defaultClassType, showMessage }) => {
+const PriceIncreaseHistory = ({ db, appId, studentId, defaultClassType, showMessage, defaultOpen = false }) => {
   const [autoEntries, setAutoEntries] = useState([]);
   const [manualEntries, setManualEntries] = useState([]);
   const [debugInfo, setDebugInfo] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newAmount, setNewAmount] = useState('');
   const [newDate, setNewDate] = useState(() => getLocalToday());
@@ -149,14 +149,12 @@ const PriceIncreaseHistory = ({ db, appId, studentId, defaultClassType, showMess
             fsCollection(db, `artifacts/${appId}/students/${studentId}/priceIncreases`),
             orderBy('date', 'desc')
           )),
-          // Reusa el índice existente (studentId + createdAt) — filtrar por
-          // tipo/pagado se hace en el cliente para no necesitar un índice
-          // compuesto nuevo.
+          // Sin orderBy: antes ordenaba por createdAt, un campo que los pagos
+          // no tienen, y Firestore descarta los documentos sin ese campo — por
+          // eso nunca detectaba ningún aumento. Se ordena en el cliente.
           getDocs(query(
             fsCollection(db, `artifacts/${appId}/payments`),
-            where('studentId', '==', studentId),
-            orderBy('createdAt', 'asc'),
-            limit(200)
+            where('studentId', '==', studentId)
           )),
           // Clases sueltas pagadas una por una (no abono) — reusa el índice
           // existente studentId + classDate.
@@ -176,16 +174,27 @@ const PriceIncreaseHistory = ({ db, appId, studentId, defaultClassType, showMess
         setManualEntries(manualSnap.docs.map(d => ({ id: d.id, ...d.data() })));
 
         const dateKey = (p) => p.periodStartDate
+          || (p.paidAt?.seconds ? toLocalYYYYMMDD(new Date(p.paidAt.seconds * 1000)) : '')
           || (p.paymentDate?.seconds ? toLocalYYYYMMDD(new Date(p.paymentDate.seconds * 1000)) : '')
           || (p.createdAt?.seconds ? toLocalYYYYMMDD(new Date(p.createdAt.seconds * 1000)) : '');
 
         const payments = paymentsSnap.docs.map(d => d.data());
 
+        // Precio de la cuota de cada mes: pagado o ya cargado como pendiente
+        // (así un aumento aparece apenas se carga el abono nuevo). Se usa la
+        // cuota base — sin matrícula ni recargo por mora — para no confundir
+        // esos cargos puntuales con un aumento.
         const monthly = payments
-          .filter(p => p.paymentMethod === 'monthly_package_payment' && p.isPaidForPackage)
+          .filter(p => p.paymentMethod === 'monthly_package_payment' && p.paymentMethod !== 'condonado')
           .map(p => {
             const type = p.classType || defaultClassType;
-            return { date: dateKey(p), amount: Number(p.amount || 0), kind: `mensual-${type}`, label: `${classTypeLabel(type)} · Abono mensual` };
+            let base = Number(p.baseAmount || 0);
+            if (!base) {
+              base = Number(p.amount || 0);
+              if (p.surchargeApplied) base = Math.round(base / (Number(p.surchargeRate) > 1 ? Number(p.surchargeRate) : 1.1));
+            }
+            const slot = p.dayOfWeek != null && p.startTime ? `-${p.duration || 60}` : '';
+            return { date: dateKey(p), amount: base, kind: `mensual-${type}${slot}`, label: `${classTypeLabel(type)} · Abono mensual${p.isPaidForPackage ? '' : ' (pendiente)'}` };
           });
 
         const flex = payments
@@ -421,6 +430,8 @@ export const StudentDetailsModal = ({
   const [deletingDebt,      setDeletingDebt]      = useState(false);
   const [pinBusy,           setPinBusy]           = useState(false);
   const [fichaTab,          setFichaTab]          = useState('pagos');
+  const [allStudentPayments, setAllStudentPayments] = useState([]);
+  const [monthClasses,      setMonthClasses]      = useState([]);
   const [showDangerZone,    setShowDangerZone]    = useState(false);
   // PIN del portal: se guarda en studentPins/{id} (privado), no en el doc
   // público del alumno. Mientras dure la migración, cae al campo viejo.
@@ -524,14 +535,19 @@ export const StudentDetailsModal = ({
     });
 
     // Últimas 8 clases (asistencias dots)
-    // Orden ascendente + limitToLast: usa el índice que ya existe
-    // (studentId, classDate ASC). En descendente pedía otro índice que no
-    // existía y fallaba siempre.
+    // Clases del alumno (sólo filtro por studentId: no necesita índice
+    // compuesto) — se ordenan acá. Antes se pedían ordenadas en descendente
+    // y faltaba el índice: la asistencia nunca se mostraba.
     getDocs(query(
       fsCollection(db, `artifacts/${appId}/scheduledClasses`),
-      where('studentId', '==', sid), where('classDate', '<', today),
-      orderBy('classDate'), limitToLast(8)
-    )).then(s => setRecentClasses(s.docs.map(d => d.data()))).catch(e => console.error('Error cargando últimas clases:', e));
+      where('studentId', '==', sid)
+    )).then(s => {
+      const all = s.docs.map(d => d.data()).filter(c => c.classDate && c.status !== 'cancelled')
+        .sort((a, b) => a.classDate.localeCompare(b.classDate) || String(a.startTime).localeCompare(String(b.startTime)));
+      setRecentClasses(all.filter(c => c.classDate < today).slice(-8));
+      const ym = today.slice(0, 7);
+      setMonthClasses(all.filter(c => c.classDate.slice(0, 7) === ym));
+    }).catch(e => console.error('Error cargando últimas clases:', e));
 
     // Últimos 3 pagos. Antes ordenaba por createdAt, un campo que los pagos no
     // tienen (y pedía un índice descendente inexistente): fallaba siempre.
@@ -543,11 +559,11 @@ export const StudentDetailsModal = ({
     getDocs(query(
       fsCollection(db, `artifacts/${appId}/payments`),
       where('studentId', '==', sid)
-    )).then(s => setRecentPayments(
-      s.docs.map(d => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => payKey(b).localeCompare(payKey(a)))
-        .slice(0, 3)
-    )).catch(e => {
+    )).then(s => {
+      const all = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => payKey(b).localeCompare(payKey(a)));
+      setAllStudentPayments(all);
+      setRecentPayments(all.slice(0, 3));
+    }).catch(e => {
       console.error('Error cargando últimos pagos:', e);
       showMessage?.('No se pudieron cargar los últimos pagos de este alumno.', 'error');
     });
@@ -567,7 +583,14 @@ export const StudentDetailsModal = ({
 
   const firstName = (localStudent.name || '').split(' ')[0];
   const debt = (localStudent.aplicaRecargo ? localStudent.pendingBalanceWithSurcharge : localStudent.pendingBalance) || 0;
-  const hasDebt = debt > 0;
+  // Lo cargado para meses que todavía no empezaron (ej. el abono de
+  // diciembre cargado a fin de noviembre) no es deuda: se muestra aparte.
+  const thisYM = getLocalToday().slice(0, 7);
+  const upcomingItems = allStudentPayments.filter(p => p.isPaidForPackage === false && p.periodStartDate && String(p.periodStartDate).slice(0, 7) > thisYM);
+  const upcomingAmount = upcomingItems.reduce((n, p) => n + (Number(p.amount) || 0), 0);
+  const upcomingMonth = upcomingItems[0] ? new Date(upcomingItems[0].periodStartDate + 'T12:00:00').toLocaleDateString('es-AR', { month: 'long' }) : '';
+  const debtNow = Math.max(debt - upcomingAmount, 0);
+  const hasDebt = debtNow > 0;
   const waNumberRaw = localStudent.whatsapp || localStudent.contactInfo || '';
   const hasWa = isValidArgWhatsappNumber(waNumberRaw);
 
@@ -584,7 +607,7 @@ export const StudentDetailsModal = ({
       label: '💰 Recordatorio de pago',
       color: 'text-red-700',
       bg: 'hover:bg-red-50',
-      msg: `Hola ${firstName}, te recuerdo que tenés ${formatMoneyAr(debt)} pendiente del mes de ${month}. Cualquier consulta escribime. ¡Saludos, Sandra! 🎵`,
+      msg: `Hola ${firstName}, te recuerdo que tenés ${formatMoneyAr(debtNow)} pendiente del mes de ${month}. Cualquier consulta escribime. ¡Saludos, Sandra! 🎵`,
     },
     {
       label: '📅 Recordar clase',
@@ -787,7 +810,9 @@ export const StudentDetailsModal = ({
 
   return (
     <>
-      <div className="bg-white rounded-xl overflow-hidden">
+      <div className="bg-white rounded-xl overflow-hidden md:grid md:grid-cols-2">
+        {/* COLUMNA IZQUIERDA (en el celu, todo va en una sola columna) */}
+        <div className="md:border-r md:border-gray-100">
 
         {/* HEADER: foto + nombre + estado */}
         <div className={`px-5 pt-5 pb-4 ${hasDebt ? 'bg-rose-50' : 'bg-emerald-50'}`}>
@@ -810,11 +835,16 @@ export const StudentDetailsModal = ({
                 ].filter(Boolean).join(' · ')}
               </p>
               <div className="mt-1.5">
-                {hasDebt ? (
-                  <span className="inline-flex items-center text-xs font-bold text-rose-700 bg-rose-100 px-2.5 py-1 rounded-full">Debe {formatMoneyAr(debt)}</span>
-                ) : (
-                  <span className="inline-flex items-center text-xs font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">Al día</span>
-                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {hasDebt ? (
+                    <span className="inline-flex items-center text-xs font-bold text-rose-700 bg-rose-100 px-2.5 py-1 rounded-full">Debe {formatMoneyAr(debtNow)}</span>
+                  ) : (
+                    <span className="inline-flex items-center text-xs font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">Al día</span>
+                  )}
+                  {upcomingAmount > 0 && (
+                    <span className="inline-flex items-center text-xs font-bold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full capitalize">{upcomingMonth}: {formatMoneyAr(upcomingAmount)} a pagar</span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -867,8 +897,22 @@ export const StudentDetailsModal = ({
               </p>
             </div>
             <div className="bg-gray-50 rounded-xl px-2.5 py-2 min-w-0">
-              <p className="text-[10px] text-gray-400 font-semibold">Asistencia</p>
-              {recentClasses.length > 0 ? (
+              <p className="text-[10px] text-gray-400 font-semibold capitalize">
+                Asistencia {new Date().toLocaleDateString('es-AR', { month: 'long' })}
+              </p>
+              {monthClasses.length > 0 ? (
+                <>
+                  <div className="flex items-center gap-0.5 mt-1 flex-wrap">
+                    {monthClasses.map((cls, i) => (
+                      <span key={i} title={`${cls.classDate} ${cls.startTime}`}
+                        className={`w-2.5 h-2.5 rounded-full ${isPresent(cls.attendanceStatus) ? 'bg-green-500' : isAbsent(cls.attendanceStatus) ? 'bg-red-400' : cls.classDate > getLocalToday() ? 'bg-white border border-gray-300' : 'bg-gray-300'}`} />
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-gray-500 mt-0.5">
+                    {monthClasses.filter(c => isPresent(c.attendanceStatus)).length} de {monthClasses.length} presentes
+                  </p>
+                </>
+              ) : recentClasses.length > 0 ? (
                 <div className="flex items-center gap-0.5 mt-1">
                   {recentClasses.map((cls, i) => (
                     <span key={i} title={`${cls.classDate} ${cls.startTime}`}
@@ -907,6 +951,11 @@ export const StudentDetailsModal = ({
             <SecBtn icon={<IconAward/>}    label="Certificado" onClick={() => handleAction(onGenerateCertificate, false)} iconColor="text-indigo-600" />
           </div>
 
+        </div>
+        </div>
+
+        {/* COLUMNA DERECHA */}
+        <div className="px-5 pb-4 md:pt-4 space-y-4">
           {/* PESTAÑAS */}
           <div>
             <div className="flex border-b border-gray-100">
@@ -916,7 +965,7 @@ export const StudentDetailsModal = ({
               {tabBtn('aumentos', 'Aumentos')}
             </div>
 
-            <div className="pt-3 space-y-4">
+            <div className="pt-3 space-y-4 md:h-[52vh] md:overflow-y-auto md:pr-1">
               {fichaTab === 'pagos' && (<>
                 {recentPayments.length > 0 ? (
                   <div className="space-y-1.5">
@@ -1123,7 +1172,7 @@ export const StudentDetailsModal = ({
               </>)}
 
               {fichaTab === 'aumentos' && (
-                <PriceIncreaseHistory db={db} appId={appId} studentId={localStudent.id} defaultClassType={localStudent.defaultClassType} showMessage={showMessage} />
+                <PriceIncreaseHistory db={db} appId={appId} studentId={localStudent.id} defaultClassType={localStudent.defaultClassType} showMessage={showMessage} defaultOpen />
               )}
             </div>
           </div>
