@@ -41,6 +41,7 @@ import { CertificateModal, CertificateGeneratorModal } from './CertificateModals
 
 import { RenewSubscriptionModal } from './RenewSubscriptionModal.jsx';
 import { SettingsModal } from './SettingsModal.jsx';
+import { RescheduleModal } from './RescheduleModal.jsx';
 import { openAdminPanel } from '../utils/adminEvents.js';
 
 import { EventModal } from './EventModal.jsx';
@@ -2078,7 +2079,7 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
 
             <Modal size="sm" isOpen={showStudentDetailsModal} onClose={() => setShowStudentDetailsModal(false)}><StudentDetailsModal db={db} userId={userId} appId={appId} showMessage={showMessage} onClose={() => setShowStudentDetailsModal(false)} studentData={selectedStudentForDetails}onArchiveStudentRequest={handleArchiveStudent} onDeleteStudentRequest={handleDeleteStudentRequest} onGenerateCertificate={handleOpenCertificateGenerator} initialEditMode={false} onOpenScheduleClassModal={handleOpenScheduleClassModal} onOpenMarkPaymentModal={handleOpenMarkPaymentModal} onOpenRenewSubscriptionModal={handleOpenRenewSubscriptionModal} onOpenRescheduleClassModal={handleOpenRescheduleClassModal} /></Modal>}
 
-            <Modal isOpen={showRescheduleClassModal} onClose={() => setShowRescheduleClassModal(false)}>{selectedStudentForReschedule && <ScheduleClassForm db={db} userId={userId} appId={appId} showMessage={showMessage} onClose={() => {setShowRescheduleClassModal(false); setSelectedStudentForReschedule(null);}} initialSelectedStudent={selectedStudentForReschedule} isRescheduling={true} scheduledClasses={scheduledClasses} blockedSlots={blockedSlots} />}</Modal>
+            <Modal isOpen={showRescheduleClassModal} onClose={() => {setShowRescheduleClassModal(false); setSelectedStudentForReschedule(null);}}>{selectedStudentForReschedule && <RescheduleModal db={db} appId={appId} student={selectedStudentForReschedule} students={students} scheduledClasses={scheduledClasses} blockedSlots={blockedSlots} showMessage={showMessage} onClose={() => {setShowRescheduleClassModal(false); setSelectedStudentForReschedule(null);}} />}</Modal>
 
             <React.Suspense fallback={null}>
               <Modal size="xl" isOpen={showBackupRestoreModal} onClose={() => setShowBackupRestoreModal(false)}><BackupRestoreModal db={db} userId={userId} appId={appId} showMessage={showMessage} onClose={() => setShowBackupRestoreModal(false)} /></Modal>
