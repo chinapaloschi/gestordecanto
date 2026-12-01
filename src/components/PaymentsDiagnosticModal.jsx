@@ -1,5 +1,6 @@
 import React from 'react';
-import { collection as fsCollection, collectionGroup, getDocs } from 'firebase/firestore';
+import { collection as fsCollection, collectionGroup, getDocs, doc, getDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { appConfirm } from '../utils/dialogs.js';
 import { ModalHeader } from './Modal.jsx';
 import { formatMoneyAr } from '../utils/money.js';
 import { getLocalToday } from '../utils/dateHelpers.js';
@@ -96,6 +97,32 @@ export function PaymentsDiagnosticModal({ db, appId }) {
     } finally { setRunning(false); }
   };
 
+  // Corrige los pagos cobrados que tienen la fecha sólo en paymentDate:
+  // copia esa misma fecha a paidAt (lo que usa Finanzas). No borra nada.
+  const [fixing, setFixing] = React.useState(false);
+  const fixPaidAt = async () => {
+    const list = result?.paidWithoutPaidAt || [];
+    if (!list.length) return;
+    if (!(await appConfirm(`¿Copiar la fecha de pago a paidAt en ${list.length} pago${list.length !== 1 ? 's' : ''}? Solo agrega ese dato; no cambia montos ni borra nada.`))) return;
+    setFixing(true);
+    try {
+      const batch = writeBatch(db);
+      let n = 0;
+      for (const p of list) {
+        const ref = doc(db, `artifacts/${appId}/payments/${p.id}`);
+        const snap = await getDoc(ref);
+        const d = snap.exists() ? snap.data() : null;
+        if (!d || d.paidAt || !d.paymentDate) continue;
+        batch.update(ref, { paidAt: d.paymentDate, paidAtFixedFrom: 'paymentDate', paidAtFixedAt: serverTimestamp() });
+        n++;
+      }
+      if (n) await batch.commit();
+      await run();
+      setError('');
+    } catch (e) { setError('No se pudo corregir: ' + e.message); }
+    finally { setFixing(false); }
+  };
+
   const download = () => {
     const json = JSON.stringify(result, (k, v) => (v && typeof v.toDate === 'function') ? v.toDate().toISOString() : v, 2);
     const a = document.createElement('a');
@@ -128,7 +155,7 @@ export function PaymentsDiagnosticModal({ db, appId }) {
 
   return (
     <div className="p-4 sm:p-6">
-      <ModalHeader icon="🩺" title="Diagnóstico de pagos" subtitle="Solo lee: no cambia ningún dato." />
+      <ModalHeader icon="🩺" title="Diagnóstico de pagos" subtitle="Analizar solo lee. Únicamente el botón de corregir escribe, y pide confirmación." />
       <div className="mt-5 space-y-4">
         {!result && (
           <button onClick={run} disabled={running}
@@ -149,6 +176,12 @@ export function PaymentsDiagnosticModal({ db, appId }) {
             <div className="p-4 rounded-2xl border border-gray-200 bg-white text-sm">
               <p className="font-bold text-gray-900">Pagos cobrados sin fecha en paidAt: {result.paidWithoutPaidAt.length}</p>
               <p className="text-xs text-gray-500">No aparecen en los reportes de Finanzas.</p>
+              {result.paidWithoutPaidAt.length > 0 && (
+                <button onClick={fixPaidAt} disabled={fixing}
+                  className="mt-2 px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-50">
+                  {fixing ? 'Corrigiendo…' : `Corregir ${result.paidWithoutPaidAt.length} pago${result.paidWithoutPaidAt.length !== 1 ? 's' : ''}`}
+                </button>
+              )}
               {result.paidWithoutPaidAt.map(p => <p key={p.id} className="text-xs text-gray-700 mt-1">{p.studentName} · {p.paymentDate || 'sin fecha'} · {formatMoneyAr(p.amount)}</p>)}
             </div>
             <div className="p-4 rounded-2xl border border-gray-200 bg-white text-sm">

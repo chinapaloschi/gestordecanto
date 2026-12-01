@@ -1403,12 +1403,8 @@ const handleOpenRenewSubscriptionModal = async (student) => {
         // Pago más reciente del alumno en general — respaldo si un abono
         // puntual no tiene ningún pago vinculado directamente.
         const globalForStudent = (Array.isArray(allPayments) ? allPayments : []).filter(p => p.studentId === student.id);
-        let subPayments = [];
-        try {
-            const subSnap = await getDocs(fsCollection(db, `artifacts/${appId}/students/${student.id}/payments`));
-            subPayments = subSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-        } catch (e) { console.warn('No se pudo leer la subcolección de pagos', e); }
-        const allPaymentsForStudent = [...globalForStudent, ...subPayments];
+        // (Ya no se suma students/{id}/payments: formato viejo, sólo copias.)
+        const allPaymentsForStudent = [...globalForStudent];
         const paymentDateMs = (p) => {
             const raw = p?.paidAt || p?.paymentDate || p?.fechaPago || p?.date || p?.createdAt;
             if (!raw) return 0;

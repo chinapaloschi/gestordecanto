@@ -96,17 +96,13 @@ export const PaymentHistoryModal = ({ open, onClose, db, appId, student }) => {
     };
 
     try {
-      const subRef = fsCollection(db, `artifacts/${appId}/students/${student.id}/payments`);
-      unsub1 = onSnapshot(subRef, (snap) => {
-        unsub1._lastSnap = snap.docs || [];
-        rebuild(unsub1._lastSnap, unsub2?._lastSnap || []);
-      });
-
+      // students/{id}/payments (formato viejo) ya no se lee: eran copias de la
+      // versión anterior, sin originales o duplicadas (ver Diagnóstico de pagos).
       const globRef = fsCollection(db, `artifacts/${appId}/payments`);
       const globQ = query(globRef, where("studentId", "==", student.id));
       unsub2 = onSnapshot(globQ, (snap) => {
         unsub2._lastSnap = snap.docs || [];
-        rebuild(unsub1?._lastSnap || [], unsub2._lastSnap);
+        rebuild([], unsub2._lastSnap);
       });
     } catch (e) {
       console.error("PaymentHistoryModal listeners error:", e);

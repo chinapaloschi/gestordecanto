@@ -103,17 +103,13 @@ export function useMergedValidatedPayments(db, appId, studentId) {
     };
 
     try {
-      const subRef = fsCollection(db, paths.studentPayments(appId, studentId));
-      unsub1 = onSnapshot(subRef, (snap) => {
-        unsub1._lastSnap = snap.docs || [];
-        applyMerge(unsub1._lastSnap, unsub2?._lastSnap || []);
-      });
-
+      // students/{id}/payments (formato viejo) ya no se lee: eran copias de la
+      // versión anterior, sin originales o duplicadas (ver Diagnóstico de pagos).
       const globRef = fsCollection(db, paths.payments(appId));
       const globQ = query(globRef, where("studentId", "==", studentId));
       unsub2 = onSnapshot(globQ, (snap) => {
         unsub2._lastSnap = snap.docs || [];
-        applyMerge(unsub1?._lastSnap || [], unsub2._lastSnap);
+        applyMerge([], unsub2._lastSnap);
       });
     } catch (e) { console.error("useMergedValidatedPayments error:", e); }
 

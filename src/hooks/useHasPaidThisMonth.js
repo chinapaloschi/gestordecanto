@@ -54,12 +54,8 @@ export function useHasPaidThisMonth(db, appId, studentId) {
       if (!cancel) setState({ checking: false, hasPaidThisMonth: paid });
     };
 
-    unsub1 = onSnapshot(
-      fsCollection(db, paths.studentPayments(appId, studentId)),
-      (snap) => { lastSub = snap.docs; recompute(); },
-      () => { if (!cancel) setState(prev => ({ ...prev, checking: false })); }
-    );
-
+    // students/{id}/payments (formato viejo) ya no se lee: eran copias de la
+    // versión anterior, sin originales o duplicadas (ver Diagnóstico de pagos).
     unsub2 = onSnapshot(
       query(fsCollection(db, paths.payments(appId)), where("studentId", "==", studentId)),
       (snap) => { lastGlob = snap.docs; recompute(); },
