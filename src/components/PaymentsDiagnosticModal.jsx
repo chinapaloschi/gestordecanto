@@ -63,8 +63,23 @@ export function PaymentsDiagnosticModal({ db, appId }) {
         return `${studentId}|${d ? getDayKey(d) : '?'}|${af ? Math.round(Number(data[af]) || 0) : '?'}`;
       };
       const topKeys = new Set(top.map(p => key(p.data.studentId, p.data)));
-      const nestedDup = nested.filter(p => topKeys.has(key(p.data.studentId || p.studentIdFromPath, p.data)));
+      const topIds = new Set(top.map(p => p.id));
+      // La versión vieja guardaba cada pago dos veces: en la lista general y
+      // una copia en el alumno con globalPaymentId = id del original. Si ese
+      // id existe en la lista general, es un duplicado seguro.
+      const hasOriginal = (p) => topIds.has(p.data.globalPaymentId) || topIds.has(p.data.packagePaymentId) || topIds.has(p.id);
+      const nestedDup = nested.filter(p => hasOriginal(p) || topKeys.has(key(p.data.studentId || p.studentIdFromPath, p.data)));
       const nestedOnly = nested.filter(p => !nestedDup.includes(p));
+      const fmtDate = (data) => { const d = toDate(data[firstField(data, DATE_FIELDS)]); return d ? getDayKey(d) : null; };
+      const nestedOnlyList = nestedOnly.map(p => ({
+        path: p.path, studentName: p.data.studentName || null, studentId: p.studentIdFromPath,
+        date: fmtDate(p.data), amount: Number(p.data.amount) || 0,
+        globalPaymentId: p.data.globalPaymentId || null, originalExists: hasOriginal(p),
+      })).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const paidWithoutPaidAt = top.filter(p => p.data.isPaidForPackage === true && !p.data.paidAt).map(p => ({
+        id: p.id, studentName: p.data.studentName || null, amount: Number(p.data.amount) || 0,
+        paymentDate: fmtDate({ paymentDate: p.data.paymentDate }), method: p.data.paymentMethod || null,
+      }));
 
       setResult({
         generatedAt: new Date().toISOString(),
@@ -72,6 +87,8 @@ export function PaymentsDiagnosticModal({ db, appId }) {
         nestedDuplicates: nestedDup.length, nestedOnly: nestedOnly.length,
         nestedOnlyAnalysis: analyze(nestedOnly),
         studentsWithNested: new Set(nested.map(p => p.studentIdFromPath)).size,
+        nestedByOriginalId: nested.filter(hasOriginal).length,
+        nestedOnlyList, paidWithoutPaidAt,
         samples: { top: top.slice(0, 3), nestedOnly: nestedOnly.slice(0, 5) },
       });
     } catch (e) {
@@ -129,6 +146,17 @@ export function PaymentsDiagnosticModal({ db, appId }) {
               <p>De esos, <b>{result.nestedDuplicates}</b> parecen repetidos en la lista general y <b>{result.nestedOnly}</b> están solo en el formato viejo.</p>
             </div>
             <button onClick={download} className="w-full py-3 rounded-xl bg-gray-900 text-white font-bold text-sm">Descargar informe (JSON)</button>
+            <div className="p-4 rounded-2xl border border-gray-200 bg-white text-sm">
+              <p className="font-bold text-gray-900">Pagos cobrados sin fecha en paidAt: {result.paidWithoutPaidAt.length}</p>
+              <p className="text-xs text-gray-500">No aparecen en los reportes de Finanzas.</p>
+              {result.paidWithoutPaidAt.map(p => <p key={p.id} className="text-xs text-gray-700 mt-1">{p.studentName} · {p.paymentDate || 'sin fecha'} · {formatMoneyAr(p.amount)}</p>)}
+            </div>
+            <div className="p-4 rounded-2xl border border-gray-200 bg-white text-sm">
+              <p className="font-bold text-gray-900">Pagos viejos sin original: {result.nestedOnlyList.length}</p>
+              <div className="max-h-64 overflow-y-auto mt-1">
+                {result.nestedOnlyList.map(p => <p key={p.path} className={`text-xs mt-1 ${p.amount > 10000000 || p.amount < 1000 ? 'text-red-600 font-semibold' : 'text-gray-700'}`}>{p.date} · {p.studentName} · {formatMoneyAr(p.amount)}</p>)}
+              </div>
+            </div>
             <Block title="Lista general" a={result.top} />
             <Block title="Formato viejo — solo ahí" a={result.nestedOnlyAnalysis} />
           </>
