@@ -1584,15 +1584,14 @@ const renderCalendarGrid = () => {
               style={{ paddingTop: 'max(0.75rem, calc(env(safe-area-inset-top) + 0.5rem))' }}>
               <ProfilePictureUploader db={db} appId={appId} student={student} setStudent={setStudent} size="sm" ringClassName="!h-10 !w-10 border border-rose-100" />
               <div className="flex-1 min-w-0">
-                <p className="text-[15px] font-semibold text-gray-900 truncate leading-tight">Hola, {(student.name || '').split(' ')[0]}</p>
+                <p className="text-[15px] font-semibold text-gray-900 truncate leading-tight">Hola, {(student.name || '').trim().split(' ')[0]}</p>
                 <p className="text-xs text-gray-400 capitalize">{hoyStr}</p>
               </div>
               {hasPaidThisMonth
                 ? <span className="text-[11px] font-semibold text-green-800 bg-green-100 px-2.5 py-1 rounded-full whitespace-nowrap">Al día</span>
                 : publicTotalToday > 0
-                  ? <button onClick={() => setActiveTab('pagos')} className="text-[11px] font-semibold text-rose-800 bg-rose-100 px-2.5 py-1 rounded-full whitespace-nowrap">Cuota pendiente</button>
+                  ? <button onClick={() => setActiveTab('pagos')} className="text-[11px] font-semibold text-rose-800 bg-rose-100 px-2.5 py-1 rounded-full whitespace-nowrap flex-shrink-0">A pagar</button>
                   : null}
-              <UpdateButton className="!bg-gray-50 !border-gray-200 !text-gray-400 flex-shrink-0" />
             </div>
           )}
 
@@ -1754,7 +1753,10 @@ const renderCalendarGrid = () => {
                 return { label: 'Abono flexible', amount: withSurcharge(Math.max(total - (fc.clasesPagadas || 0) * mpc, 0), fc.periodStartDate, debtNow).amount };
               }),
             ].filter(it => it.amount > 0);
-            const heroWhen = !next ? '' : isToday ? 'Hoy' : isTomorrow ? 'Mañana' : capitalize(next.__dt.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric' }));
+            const heroWhen = !next ? '' : isToday ? 'Hoy' : isTomorrow ? 'Mañana' : (() => {
+              const d = next.__dt; const wd = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][new Date(next.date + 'T12:00:00').getDay()];
+              return `${wd} ${Number(next.date.slice(8, 10))}/${Number(next.date.slice(5, 7))}`;
+            })();
 
             return <div className="space-y-3">
 
@@ -1763,7 +1765,7 @@ const renderCalendarGrid = () => {
                 <div className="rounded-3xl bg-[#993556] text-white p-5">
                   <p className="text-[11px] uppercase tracking-[0.12em] text-white/70 font-semibold">Tu próxima clase</p>
                   <p className="text-2xl font-semibold mt-1">{heroWhen} · {next.time}</p>
-                  <p className="text-sm text-white/80 mt-0.5 capitalize">{ds} · {typeEs(next.realType)}</p>
+                  <p className="text-sm text-white/80 mt-0.5">{(isToday || isTomorrow) ? `${capitalize(ds)} · ` : ''}Clase {typeEs(next.realType).toLowerCase()}</p>
                   {heroDone ? (
                     <p className="mt-4 text-sm bg-white/15 rounded-xl px-3 py-2.5">Listo, Sandra ya sabe tu respuesta. ¡Gracias!</p>
                   ) : heroCanMark ? (
@@ -1922,7 +1924,17 @@ const renderCalendarGrid = () => {
 
               {/* Stats del mes */}
               {showStats && (
-                <div className="bg-white rounded-xl border border-gray-100 p-4 space-y-4">
+                <div className={`bg-white ${newLook ? 'rounded-3xl' : 'rounded-xl'} border border-gray-100 p-4 space-y-4`}>
+                  {newLook ? (
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    {[[abonadas, 'Abonadas'], [asistidas, 'Asistidas'], [restantes, 'Restantes']].map(([v, l]) => (
+                      <div key={l} className="bg-[#faf7f5] rounded-2xl py-3">
+                        <p className="text-2xl font-semibold text-gray-900 tabular-nums">{v}</p>
+                        <p className="text-[11px] text-gray-500 mt-0.5">{l}</p>
+                      </div>
+                    ))}
+                  </div>
+                  ) : (
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div className="bg-blue-50 rounded-lg p-3 border-b-2 border-blue-300">
                       <p className="font-ticket text-2xl font-semibold text-blue-800">{abonadas}</p>
@@ -1937,6 +1949,7 @@ const renderCalendarGrid = () => {
                       <p className="text-[10px] font-semibold text-rose-600 mt-0.5 uppercase tracking-wide">Restantes</p>
                     </div>
                   </div>
+                  )}
                   <div className="space-y-1.5">
                     <div className="flex justify-between text-[10px] font-medium text-gray-400 uppercase tracking-wide">
                       <span>Asistencia del mes</span>
@@ -2054,7 +2067,7 @@ const renderCalendarGrid = () => {
 
           {/* ════════ TAB: MENSAJES ════════ */}
           {activeTab === 'mensajes' && <div className="space-y-3">
-            <div className="bg-white rounded-xl border border-gray-100 p-4">
+            <div className={newLook ? '' : 'bg-white rounded-xl border border-gray-100 p-4'}>
               <PublicMessages db={db} appId={appId} student={student} />
             </div>
             {newLook && (
@@ -2350,7 +2363,7 @@ const renderCalendarGrid = () => {
           </svg>
         )}
 
-        {pendingAttendanceAction === 'presente' ? 'Guardando...' : '✅ Presente'}
+        {pendingAttendanceAction === 'presente' ? 'Guardando...' : 'Presente'}
 
       </button>
 
@@ -2372,7 +2385,7 @@ const renderCalendarGrid = () => {
           </svg>
         )}
 
-        {pendingAttendanceAction === 'ausente' ? 'Guardando...' : '❌ Ausente'}
+        {pendingAttendanceAction === 'ausente' ? 'Guardando...' : 'Ausente'}
 
       </button>
 

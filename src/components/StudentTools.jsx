@@ -2113,7 +2113,7 @@ function StudentToolsGrid({ db, appId, student }) {
             <span className="w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center text-base">{tool.icon}</span>
             <span className="font-semibold text-gray-900 text-sm">{tool.title}</span>
           </div>
-          <div className="p-4">{tool.render({ db, appId, student })}</div>
+          <div className="p-2.5">{tool.render({ db, appId, student })}</div>
         </div>
       </div>
     );
