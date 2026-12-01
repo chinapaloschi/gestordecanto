@@ -5,7 +5,7 @@ import { ModalHeader } from './Modal.jsx';
 import { MoneyInput } from './MoneyInput.jsx';
 import { IconCalendar } from './Icons.jsx';
 import { formatMoneyAr } from '../utils/money.js';
-import { formatDateToDDMMYYYY, mapClassTypeToSpanish, daysOfWeekFull } from '../utils/classHelpers.js';
+import { formatDateToDDMMYYYY, mapClassTypeToSpanish, daysOfWeekFull, CLASS_TYPES, getClassTypeInfo, isSharedClassType, normalizeClassType } from '../utils/classHelpers.js';
 import { getLocalToday, toLocalYYYYMMDD, generateTimeOptions } from '../utils/dateHelpers.js';
 import { cancelScheduledClass, hardDeleteScheduledClass, hardDeleteUnpaidMonthlyPackage } from '../utils/classActions.js';
 import { usePricing, getTariff } from '../hooks/usePricing.js';
@@ -24,8 +24,9 @@ const MAX_GRUPAL_SIZE = 8;
 // ser un error real: superar el cupo publicado de la clase grupal, o que
 // dos tipos distintos (grupal vs coral) caigan en el mismo horario exacto
 // — Sandra no puede dar dos clases distintas a la vez.
-const isGroupType = (t) => t === 'group' || t === 'grupal';
-const isChoirType = (t) => t === 'choir' || t === 'coral';
+const isGroupType = (t) => normalizeClassType(t) === 'group';
+// "Choir" acá = cualquier clase compartida que no sea grupal (coral, armonía).
+const isChoirType = (t) => isSharedClassType(t) && !isGroupType(t);
 
 function getGroupClassWarning(candidatesSameDay, { startTime, studentType }, excludeIds = []) {
     if (!isGroupType(studentType) && !isChoirType(studentType)) return null;
@@ -34,7 +35,7 @@ function getGroupClassWarning(candidatesSameDay, { startTime, studentType }, exc
         !excludeIds.includes(c.id) &&
         c.status !== 'cancelled'
     );
-    const crossType = sameSlot.find(c => (isGroupType(c.studentType) || isChoirType(c.studentType)) && c.studentType !== studentType);
+    const crossType = sameSlot.find(c => isSharedClassType(c.studentType) && normalizeClassType(c.studentType) !== normalizeClassType(studentType));
     if (crossType) {
         return `A esa hora ya hay una clase ${mapClassTypeToSpanish(crossType.studentType)} distinta — revisá que no se pisen.`;
     }
@@ -211,7 +212,7 @@ function ClassDatePicker({ value, onChange, blockedSlots = [], scheduledClasses 
                     <span className="text-[9px] text-gray-400">—</span>
                     <span className="font-black text-amber-800 tabular-nums w-10">{cls.endTime}</span>
                     <span className="flex-1 text-gray-600 truncate">{cls.studentName}</span>
-                    <span className="text-[9px] text-gray-400 flex-shrink-0">{cls.studentType === 'individual' ? 'Indiv.' : cls.studentType === 'group' ? 'Grup.' : 'Coral'}</span>
+                    <span className="text-[9px] text-gray-400 flex-shrink-0">{getClassTypeInfo(cls.studentType).short}</span>
                   </div>
                 ))}
               </div>
@@ -234,9 +235,7 @@ export const SingleClassFields = ({ classType, setClassType, classDate, setClass
                 <label className={fldLabel}>Tipo de clase</label>
                 <select value={classType} onChange={e => setClassType(e.target.value)}
                     className={fldInput} required disabled={isRescheduling}>
-                    <option value="individual">Individual</option>
-                    <option value="group">Grupal</option>
-                    <option value="choir">Coro</option>
+                    {CLASS_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                 </select>
             </div>
             <div>
@@ -356,9 +355,7 @@ export function MonthlyClassFields({
                     <label className={fldLabel}>Tipo de clase</label>
                     <select value={monthlyClassType} onChange={e => setMonthlyClassType(e.target.value)}
                         className={fldInput} required disabled={isRescheduling}>
-                        <option value="individual">Individual</option>
-                        <option value="group">Grupal</option>
-                        <option value="choir">Coro</option>
+                        {CLASS_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                     </select>
                 </div>
                 <div>

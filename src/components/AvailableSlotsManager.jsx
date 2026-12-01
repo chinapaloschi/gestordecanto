@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
 import { appConfirm } from '../utils/dialogs.js';
+import { CLASS_TYPES, mapClassTypeToSpanish } from '../utils/classHelpers.js';
 
 const DURATIONS = [30, 45, 60, 90];
 const DAY_L = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
@@ -114,8 +115,7 @@ export function AvailableSlotsManager({ db, appId, onClose }) {
                 <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Tipo</label>
                 <select value={form.classType} onChange={e => setForm(p => ({ ...p, classType: e.target.value }))}
                   className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-rose-400">
-                  <option value="individual">Individual</option>
-                  <option value="grupal">Grupal</option>
+                  {CLASS_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                 </select>
               </div>
             </div>
@@ -150,7 +150,7 @@ export function AvailableSlotsManager({ db, appId, onClose }) {
                     <div key={slot.id} className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${slot.isActive ? 'bg-white border-gray-200' : 'bg-gray-50 border-gray-100 opacity-60'}`}>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-bold text-gray-900 capitalize">{fmtLong(slot.date)} · {slot.startTime} hs</p>
-                        <p className="text-xs text-gray-400 mt-0.5">{slot.duration} min · {slot.classType === 'individual' ? '👤 Individual' : '👥 Grupal'}</p>
+                        <p className="text-xs text-gray-400 mt-0.5">{slot.duration} min · {slot.classType === 'individual' ? '👤 Individual' : `👥 ${mapClassTypeToSpanish(slot.classType)}`}</p>
                       </div>
                       <button onClick={() => toggleActive(slot)}
                         className={`text-xs font-bold px-2.5 py-1 rounded-lg transition ${slot.isActive ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-gray-200 text-gray-500 hover:bg-gray-300'}`}>
@@ -173,7 +173,7 @@ export function AvailableSlotsManager({ db, appId, onClose }) {
                       <div key={slot.id} className="flex items-center gap-3 p-3 rounded-xl border border-gray-100 bg-gray-50 opacity-60">
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-bold text-gray-600 capitalize">{fmtLong(slot.date)} · {slot.startTime} hs</p>
-                          <p className="text-xs text-gray-400 mt-0.5">{slot.duration} min · {slot.classType === 'individual' ? '👤 Individual' : '👥 Grupal'}</p>
+                          <p className="text-xs text-gray-400 mt-0.5">{slot.duration} min · {slot.classType === 'individual' ? '👤 Individual' : `👥 ${mapClassTypeToSpanish(slot.classType)}`}</p>
                         </div>
                         <button onClick={() => handleDelete(slot)} className="text-gray-300 hover:text-red-500 transition p-1">
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

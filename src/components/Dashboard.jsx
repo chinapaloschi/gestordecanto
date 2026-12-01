@@ -3,7 +3,7 @@ import { collection as fsCollection, doc, getDocs, updateDoc, addDoc as fsAddDoc
 import { Modal, ModalHeader } from './Modal.jsx';
 import { MoneyInput } from './MoneyInput.jsx';
 import { formatMoneyAr, parseMoneyAr } from '../utils/money.js';
-import { formatDateToDDMMYYYY, mapClassTypeToSpanish, daysOfWeekFull } from '../utils/classHelpers.js';
+import { formatDateToDDMMYYYY, mapClassTypeToSpanish, daysOfWeekFull, getClassTypeInfo } from '../utils/classHelpers.js';
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { getLocalToday, toLocalYYYYMMDD, generateTimeOptions } from '../utils/dateHelpers.js';
 import { cancelScheduledClass, hardDeleteScheduledClass, hardDeleteUnpaidMonthlyPackage } from '../utils/classActions.js';
@@ -176,8 +176,8 @@ const classesOnSelectedDate = React.useMemo(() => {
         const todayPending  = allStudentsToday.filter(s => !s.attendance).length;
         const isToday = selectedDate === getLocalToday();
 
-        const typeLabel = (type) => type === 'individual' ? 'Individual' : type === 'group' ? 'Grupal' : type === 'choir' ? 'Coral' : 'Clase';
-        const typeColor = (type) => type === 'individual' ? 'bg-blue-100 text-blue-700' : type === 'group' ? 'bg-amber-100 text-amber-700' : 'bg-pink-100 text-pink-700';
+        const typeLabel = (type) => type ? getClassTypeInfo(type).label : 'Clase';
+        const typeColor = (type) => getClassTypeInfo(type).badge;
 
     return (
         <div className="space-y-6" id="alumnos-dashboard-anchor">

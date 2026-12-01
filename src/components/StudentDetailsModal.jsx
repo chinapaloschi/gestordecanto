@@ -3,7 +3,7 @@ import { collection as fsCollection, doc, getDoc, getDocs, addDoc, deleteDoc, up
 import { Modal } from './Modal.jsx';
 import { formatMoneyAr, parseMoneyAr } from '../utils/money.js';
 import { isValidArgWhatsappNumber, buildWhatsappLink } from '../utils/whatsapp.js';
-import { formatDateToDDMMYYYY, mapClassTypeToSpanish } from '../utils/classHelpers.js';
+import { formatDateToDDMMYYYY, mapClassTypeToSpanish, getClassTypeInfo } from '../utils/classHelpers.js';
 import { ProfilePictureUploader } from './UploadComponents.jsx';
 import { RepertoireModal } from './RepertoireModals.jsx';
 import { CertificateGeneratorModal } from './CertificateModals.jsx';
@@ -114,7 +114,7 @@ const ClassNotesHistory = ({ db, appId, studentId }) => {
   );
 };
 
-const classTypeLabel = (t) => (t === 'group' || t === 'grupal') ? 'Grupal' : (t === 'choir' || t === 'coral') ? 'Coral' : 'Individual';
+const classTypeLabel = (t) => getClassTypeInfo(t).label;
 
 // ── Historial de aumentos de cuota ────────────────────────────────────────────
 // Combina tres fuentes de pagos ya cobrados (no hace falta cargar nada a
@@ -1103,9 +1103,7 @@ export const StudentDetailsModal = ({
                               {formatDateToDDMMYYYY(new Date(cls.classDate + 'T12:00:00'))} · {cls.startTime}
                               {(() => {
                                 const t = cls.studentType || cls.classType;
-                                const tone = (t === 'group' || t === 'grupal') ? 'bg-amber-100 text-amber-800'
-                                  : (t === 'choir' || t === 'coral') ? 'bg-pink-100 text-pink-800'
-                                  : 'bg-blue-100 text-blue-800';
+                                const tone = getClassTypeInfo(t).badge;
                                 return t ? <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${tone}`}>{mapClassTypeToSpanish(t)}</span> : null;
                               })()}
                             </span>

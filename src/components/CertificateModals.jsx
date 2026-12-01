@@ -20,6 +20,7 @@ export const CertificateGeneratorModal = ({ isOpen, onClose, student, onGenerate
               <option value="Individual">Individual</option>
               <option value="Grupal">Grupal</option>
               <option value="Coral">Coral</option>
+              <option value="Armonía">Armonía</option>
             </select>
           </div>
           <div>

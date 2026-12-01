@@ -1111,7 +1111,7 @@ const handleClassClick = (classItem) => {
         const normType = (t) => {
           const s = String(t || '').toLowerCase();
           if (s === 'group' || s === 'grupal') return 'grupal';
-          if (s === 'choir' || s === 'coral') return 'otras';
+          if (s === 'choir' || s === 'coral' || s === 'harmony' || s.startsWith('armon')) return 'otras';
           return 'individual';
         };
 
@@ -2104,7 +2104,7 @@ const renderCalendarGrid = () => {
                                 const isPast   = new Date(c.date + 'T00:00:00') < today;
                                 const canMark  = c.canMark && !present && !absent;
                                 const tipo     = (c.realType || '').toLowerCase();
-                                const typeLabel = (tipo === 'choir' || tipo === 'coral') ? 'Coral' : (tipo === 'group' || tipo === 'grupal') ? 'Grupal' : 'Individual';
+                                const typeLabel = (tipo === 'harmony' || String(tipo || '').toLowerCase().startsWith('armon')) ? 'Armonía' : (tipo === 'choir' || tipo === 'coral') ? 'Coral' : (tipo === 'group' || tipo === 'grupal') ? 'Grupal' : 'Individual';
 
                                 return (
                                   <button key={c.id} onClick={() => handleClassClick(c)} disabled={!canMark && !isWeek}

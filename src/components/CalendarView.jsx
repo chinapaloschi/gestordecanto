@@ -6,7 +6,7 @@ import { AttendanceModal } from './AttendanceModal.jsx';
 import { ScheduleClassForm } from './ScheduleClassForm.jsx';
 import { MoveConfirmationModal } from './CalendarComponents.jsx';
 import { MarkPaymentForm } from './MarkPaymentForm.jsx';
-import { formatDateToDDMMYYYY, mapClassTypeToSpanish, daysOfWeekFull } from '../utils/classHelpers.js';
+import { formatDateToDDMMYYYY, mapClassTypeToSpanish, daysOfWeekFull, getClassTypeInfo } from '../utils/classHelpers.js';
 import { getLocalToday, toLocalYYYYMMDD, getDayNameFromDate, generateTimeOptions } from '../utils/dateHelpers.js';
 import { IconCalendar, IconRefresh, IconCreditCard } from './Icons.jsx';
 import { formatMoneyAr } from '../utils/money.js';
@@ -84,14 +84,10 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
             border = 'border-green-500'; bg = 'bg-green-50'; text = 'text-green-900';
         } else if (absent) {
             border = 'border-red-400'; bg = 'bg-red-50'; text = 'text-red-800';
-        } else if (!cls.isPaid) {
-            if (type === 'individual') { border = 'border-blue-300';  bg = 'bg-blue-50/60';  text = 'text-blue-900'; }
-            else if (type === 'group') { border = 'border-amber-300'; bg = 'bg-amber-50/60'; text = 'text-amber-900'; }
-            else                       { border = 'border-pink-300';  bg = 'bg-pink-50/60';  text = 'text-pink-900'; }
         } else {
-            if (type === 'individual') { border = 'border-blue-500';  bg = 'bg-blue-50';  text = 'text-blue-900'; }
-            else if (type === 'group') { border = 'border-amber-500'; bg = 'bg-amber-50'; text = 'text-amber-900'; }
-            else                       { border = 'border-pink-500';  bg = 'bg-pink-50';  text = 'text-pink-900'; }
+            const ti = getClassTypeInfo(type);
+            if (!cls.isPaid) { border = ti.borderUnpaid; bg = ti.bgUnpaid; text = ti.text; }
+            else             { border = ti.borderPaid;   bg = ti.bgPaid;   text = ti.text; }
         }
         return { cardClasses: `border-l-4 ${border} ${bg} ${text} rounded-r-md shadow-sm hover:shadow-md transition-shadow` };
     };
@@ -956,11 +952,11 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
                             if (present)       { borderCls = 'border-green-500'; bgCls = 'bg-green-50'; }
                             else if (absent)   { borderCls = 'border-red-400';   bgCls = 'bg-red-50'; }
                             else if (!cls.isPaid) {
-                                borderCls = type === 'group' ? 'border-amber-300' : type === 'choir' ? 'border-pink-300' : 'border-blue-300';
+                                borderCls = getClassTypeInfo(type).borderUnpaid;
                                 bgCls = '';
                             } else {
-                                borderCls = type === 'group' ? 'border-amber-500' : type === 'choir' ? 'border-pink-500' : 'border-blue-500';
-                                bgCls = type === 'group' ? 'bg-amber-50/50' : type === 'choir' ? 'bg-pink-50/50' : 'bg-blue-50/50';
+                                borderCls = getClassTypeInfo(type).borderPaid;
+                                bgCls = getClassTypeInfo(type).bgUnpaid;
                             }
                             return (
                                 <div key={cls.id}

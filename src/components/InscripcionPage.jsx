@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { collection, query, where, addDoc, onSnapshot } from 'firebase/firestore';
 import { formatMoneyAr } from '../utils/money.js';
+import { mapClassTypeToSpanish } from '../utils/classHelpers.js';
 
 /* ── constantes ──────────────────────────────────────────── */
 const WA_PHONE = '5492216141254';
@@ -1149,7 +1150,7 @@ export function InscripcionPage({ db, appId }) {
                 {selected && (
                   <div className="sp-success-card">
                     <p style={{fontWeight:600, fontSize:15}}>{longDate(selected.date)}</p>
-                    <p style={{fontSize:13, color:'#999', marginTop:3}}>{selected.startTime} hs · {selected.duration} min · {selected.classType==='individual'?'Individual':'Grupal'}</p>
+                    <p style={{fontSize:13, color:'#999', marginTop:3}}>{selected.startTime} hs · {selected.duration} min · {selected.classType==='individual'?'Individual':mapClassTypeToSpanish(selected.classType)}</p>
                   </div>
                 )}
               </div>
@@ -1179,7 +1180,7 @@ export function InscripcionPage({ db, appId }) {
                       <div className="sp-turno-sep" />
                       <div className="sp-turno-info">
                         <div className={`sp-turno-hora${sel?' selected':''}`}>{card.startTime} hs · {card.duration} min</div>
-                        <div className="sp-turno-tipo">{card.classType==='individual'?'Individual':'Grupal'}</div>
+                        <div className="sp-turno-tipo">{card.classType==='individual'?'Individual':mapClassTypeToSpanish(card.classType)}</div>
                       </div>
                       <span className="sp-turno-arrow">›</span>
                     </button>
@@ -1191,7 +1192,7 @@ export function InscripcionPage({ db, appId }) {
                     <div className="sp-form-selected">
                       <div>
                         <p style={{fontWeight:600, fontSize:15}}>{longDate(selected.date)}</p>
-                        <p style={{fontSize:13, color:'#aaa', marginTop:2}}>{selected.startTime} hs · {selected.duration} min · {selected.classType==='individual'?'Individual':'Grupal'}</p>
+                        <p style={{fontSize:13, color:'#aaa', marginTop:2}}>{selected.startTime} hs · {selected.duration} min · {selected.classType==='individual'?'Individual':mapClassTypeToSpanish(selected.classType)}</p>
                       </div>
                       <button onClick={()=>{setStep('browse');setSelected(null);}}
                         style={{fontSize:13, fontWeight:600, color:'#c9a227', background:'none', border:'none', cursor:'pointer'}}>

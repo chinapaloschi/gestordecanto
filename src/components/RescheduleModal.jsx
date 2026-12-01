@@ -1,6 +1,6 @@
 import React from 'react';
 import { doc, writeBatch, arrayUnion } from 'firebase/firestore';
-import { formatDateToDDMMYYYY, mapClassTypeToSpanish, daysOfWeekFull } from '../utils/classHelpers.js';
+import { formatDateToDDMMYYYY, mapClassTypeToSpanish, daysOfWeekFull, isSharedClassType, normalizeClassType } from '../utils/classHelpers.js';
 import { getLocalToday, toLocalYYYYMMDD, generateTimeOptions } from '../utils/dateHelpers.js';
 import { buildWhatsappLink } from '../utils/whatsapp.js';
 
@@ -13,7 +13,7 @@ import { buildWhatsappLink } from '../utils/whatsapp.js';
 //  - Al cambiar el día de la semana nunca manda una clase al pasado.
 //  - Guarda de dónde se movió cada clase (rescheduleHistory).
 
-const isGroupish = (t) => ['group', 'grupal', 'choir', 'coral'].includes(t);
+const isGroupish = (t) => !!t && isSharedClassType(t);
 const toMin = (hhmm) => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 const fromMin = (mins) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 const dowOf = (dateStr) => new Date(dateStr + 'T12:00:00').getDay();
@@ -219,7 +219,7 @@ export function RescheduleModal({ db, appId, student, students = [], scheduledCl
             {[
               { id: 'one', label: 'Solo esta clase' },
               { id: 'series', label: 'Sus clases de este horario' },
-              ...(canGroup ? [{ id: 'group', label: `Todo el ${ref.studentType === 'choir' || ref.studentType === 'coral' ? 'coro' : 'grupo'}` }] : []),
+              ...(canGroup ? [{ id: 'group', label: `Todo el ${normalizeClassType(ref.studentType) === 'choir' ? 'coro' : 'grupo'}` }] : []),
             ].map(o => (
               <button key={o.id} type="button" onClick={() => { setMode(o.id); setExcluded(new Set()); }}
                 className={`py-2.5 px-2 rounded-xl text-xs font-bold border transition ${mode === o.id ? 'bg-orange-500 text-white border-orange-500' : 'bg-white text-gray-600 border-gray-200 hover:border-orange-300'}`}>

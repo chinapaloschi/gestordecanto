@@ -4,7 +4,7 @@ import { Modal, ModalHeader } from './Modal.jsx';
 import { IconCalendar, IconCreditCard, IconTrash } from './Icons.jsx';
 import { MoneyInput } from './MoneyInput.jsx';
 import { formatMoneyAr } from '../utils/money.js';
-import { formatDateToDDMMYYYY, mapClassTypeToSpanish } from '../utils/classHelpers.js';
+import { formatDateToDDMMYYYY, mapClassTypeToSpanish, isSharedClassType, normalizeClassType, CLASS_TYPES } from '../utils/classHelpers.js';
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { ActionButton } from './ActionButton.jsx';
 import { ClassScreen } from './ClassScreen.jsx';
@@ -22,6 +22,8 @@ export const AttendanceModal = ({ classData, db, userId, appId, showMessage, onE
     const [elapsed, setElapsed] = useState('');
     const [classNotes, setClassNotes] = useState('');
     const [notesSaved, setNotesSaved] = useState(false);
+    const [typeChangeTarget, setTypeChangeTarget] = useState(null); // 'group' | 'choir' | 'harmony'
+    const [changingType, setChangingType] = useState(false);
 
     useEffect(() => {
         setCurrentClassGroup(Array.isArray(classData) ? classData : (classData ? [classData] : []));
@@ -67,6 +69,48 @@ export const AttendanceModal = ({ classData, db, userId, appId, showMessage, onE
     const commonClassInfo = classesToDisplay[0] || {};
     const studentNamesInGroup = classesToDisplay.map(cls => cls.studentName).join(', ');
     
+    // Cambiar el tipo de una clase compartida (Grupal / Coral / Armonía).
+    // scope 'one' = solo los alumnos de esta fecha; 'future' = esta fecha y
+    // todas las siguientes del mismo grupo (mismo día de la semana + hora +
+    // tipo actual). Solo cambia el campo studentType de las clases: no toca
+    // pagos, asistencia ni materiales.
+    const handleChangeClassType = async (newType, scope) => {
+        if (!userId || !newType) return;
+        const oldType = normalizeClassType(commonClassInfo.studentType);
+        if (newType === oldType) { setTypeChangeTarget(null); return; }
+        setChangingType(true);
+        try {
+            const col = fsCollection(db, `artifacts/${appId}/scheduledClasses`);
+            let targets = classesToDisplay.map(c => c.id);
+            if (scope === 'future' && commonClassInfo.classDate) {
+                const dowOf = (d) => new Date(d + 'T12:00:00').getDay();
+                const dow = dowOf(commonClassInfo.classDate);
+                const snap = await getDocs(query(col, where('classDate', '>=', commonClassInfo.classDate)));
+                const more = snap.docs
+                    .filter(d => {
+                        const c = d.data();
+                        return c.startTime === commonClassInfo.startTime
+                            && c.status !== 'cancelled'
+                            && normalizeClassType(c.studentType) === oldType
+                            && dowOf(c.classDate) === dow;
+                    })
+                    .map(d => d.id);
+                targets = Array.from(new Set([...targets, ...more]));
+            }
+            for (let i = 0; i < targets.length; i += 400) {
+                const batch = writeBatch(db);
+                targets.slice(i, i + 400).forEach(id => batch.update(doc(col, id), { studentType: newType }));
+                await batch.commit();
+            }
+            setCurrentClassGroup(prev => prev.map(c => ({ ...c, studentType: newType })));
+            showMessage(`Clase cambiada a ${mapClassTypeToSpanish(newType)} (${targets.length} clase${targets.length !== 1 ? 's' : ''}).`, 'success');
+            setTypeChangeTarget(null);
+        } catch (e) {
+            console.error('Error cambiando tipo de clase:', e);
+            showMessage(`No se pudo cambiar el tipo: ${e.message}`, 'error');
+        } finally { setChangingType(false); }
+    };
+
     // --- Lógica de Handlers (sin cambios) ---
     const handleMarkAttendance = async (classDocId, status) => {
         if (!userId) { showMessage('Error: Usuario no autenticado.', 'error'); return; }
@@ -316,6 +360,36 @@ const handleDeleteEntireMonthlyPackage = async () => {
                             </div>
                         )}
                     </div>
+
+                    {isSharedClassType(commonClassInfo.studentType) && (
+                        <div className="space-y-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-gray-400 text-[10px] uppercase tracking-wider font-bold mr-1">Tipo</span>
+                                {CLASS_TYPES.filter(t => t.value !== 'individual').map(t => {
+                                    const active = normalizeClassType(commonClassInfo.studentType) === t.value;
+                                    const picked = typeChangeTarget === t.value;
+                                    return (
+                                        <button key={t.value} type="button" disabled={changingType}
+                                            onClick={() => setTypeChangeTarget(active ? null : t.value)}
+                                            className={`px-2.5 py-1 rounded-full text-xs font-bold border transition ${active ? t.chip : picked ? 'bg-white text-gray-900 border-white' : 'bg-white/5 text-gray-300 border-white/20 hover:bg-white/15'}`}>
+                                            {t.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {typeChangeTarget && (
+                                <div className="bg-white/10 rounded-xl p-2.5 space-y-2">
+                                    <p className="text-gray-200 text-xs">Cambiar a <b>{mapClassTypeToSpanish(typeChangeTarget)}</b>:</p>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <button type="button" disabled={changingType} onClick={() => handleChangeClassType(typeChangeTarget, 'one')}
+                                            className="py-2 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold disabled:opacity-50">Solo esta fecha</button>
+                                        <button type="button" disabled={changingType} onClick={() => handleChangeClassType(typeChangeTarget, 'future')}
+                                            className="py-2 rounded-lg bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold disabled:opacity-50">{changingType ? 'Guardando…' : 'Esta y las próximas'}</button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
 
                 <div className="p-4 space-y-4">
@@ -468,7 +542,7 @@ const handleDeleteEntireMonthlyPackage = async () => {
                     // (studentType real es 'group'/'choir' en inglés, no 'grupal'/'coral' —
                     // con la comparación vieja esto nunca detectaba grupal/coral y terminaba
                     // filtrando por un solo alumno incluso en clases grupales)
-                    if (classesToDisplay.length === 1 && commonClassInfo.studentType !== 'coral' && commonClassInfo.studentType !== 'grupal' && commonClassInfo.studentType !== 'choir' && commonClassInfo.studentType !== 'group') {
+                    if (classesToDisplay.length === 1 && !isSharedClassType(commonClassInfo.studentType)) {
                         constraints.push(where("studentId", "==", firstClass.studentId));
                     }
 
@@ -600,7 +674,7 @@ const handleDeleteEntireMonthlyPackage = async () => {
                             <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
                         </div>
                         <div>
-                            <h3 className="text-lg font-bold">Gestionar Clase Grupal</h3>
+                            <h3 className="text-lg font-bold">Gestionar Clase {mapClassTypeToSpanish(commonClassInfo.studentType)}</h3>
                             <p className="text-sm text-gray-500">Saca alumnos individuales o elimina la clase entera.</p>
                         </div>
                     </div>

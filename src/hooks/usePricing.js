@@ -14,6 +14,7 @@ export const DEFAULT_PRICING = {
   individual: { 60: 0 },
   group: { 60: 0, 90: 0 },
   choir: { 60: 0, 90: 0 },
+  harmony: { 60: 0, 90: 0 },
 };
 
 export function usePricing(db, appId) {
@@ -36,7 +37,7 @@ export async function savePricing(db, appId, pricing) {
   await setDoc(pricingDocRef(db, appId), { ...pricing, updatedAt: new Date() }, { merge: true });
 }
 
-// classType: 'individual' | 'group' | 'choir'. duration: 60 | 90 (number o string).
+// classType: 'individual' | 'group' | 'choir' | 'harmony'. duration: 60 | 90 (number o string).
 export function getTariff(pricing, classType, duration) {
   const byType = pricing?.[classType];
   if (!byType) return 0;

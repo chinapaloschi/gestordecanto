@@ -2009,6 +2009,7 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
         { color: 'bg-blue-100 border-blue-400',  label: 'Individual' },
         { color: 'bg-amber-100 border-amber-500', label: 'Grupal' },
         { color: 'bg-pink-100 border-pink-400',  label: 'Coral' },
+        { color: 'bg-violet-100 border-violet-400', label: 'Armonía' },
         { color: 'bg-green-500 border-green-600', label: 'Presente' },
         { color: 'bg-rose-500 border-rose-600',   label: 'Ausente' },
       ].map(({ color, label }) => (

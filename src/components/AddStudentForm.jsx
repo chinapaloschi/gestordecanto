@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import { addDoc as fsAddDoc, collection as fsCollection, doc, setDoc } from 'firebase/firestore';
+import { CLASS_TYPES as ALL_CLASS_TYPES } from '../utils/classHelpers.js';
 
 const VOCAL_TYPES = ['Soprano','Mezzo-soprano','Contralto','Tenor','Barítono','Bajo','Sin definir'];
 const LEVELS      = ['Principiante','Intermedio','Avanzado'];
-const CLASS_TYPES = [
-  { value: 'individual', label: 'Individual', color: 'bg-blue-100 text-blue-700 border-blue-300' },
-  { value: 'group',      label: 'Grupal',     color: 'bg-amber-100 text-amber-700 border-amber-300' },
-  { value: 'choir',      label: 'Coral',      color: 'bg-pink-100 text-pink-700 border-pink-300' },
-];
+// Tipos de clase: lista central en utils/classHelpers.js.
+const CLASS_TYPES = ALL_CLASS_TYPES.map(t => ({ value: t.value, label: t.label, color: t.chip }));
 
 const inputCls = 'w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 focus:border-transparent transition bg-white placeholder:text-gray-300';
 const labelCls = 'block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5';

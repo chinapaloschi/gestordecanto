@@ -11,7 +11,9 @@ export const NextClassBadge = ({ student }) => {
   const normType = (v) => {
     const x = (v || "").toString().toLowerCase();
     if (x.startsWith("ind")) return "Individual";
-    if (x.startsWith("gru")) return "Grupal";
+    if (x.startsWith("gru") || x === "group") return "Grupal";
+    if (x === "choir" || x.startsWith("cor")) return "Coral";
+    if (x === "harmony" || x.startsWith("armon")) return "Armonía";
     if (x.includes("tec")) return "Técnica";
     return v;
   };

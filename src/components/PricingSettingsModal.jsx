@@ -13,7 +13,8 @@ const isSuspicious = (v) => Number(v) > 0 && Number(v) < SUSPICIOUS_BELOW;
 const ROWS = [
   { classType: 'individual', label: 'Individual', durations: [60] },
   { classType: 'group', label: 'Grupal', durations: [60, 90] },
-  { classType: 'choir', label: 'Coro', durations: [60, 90] },
+  { classType: 'choir', label: 'Coral', durations: [60, 90] },
+  { classType: 'harmony', label: 'Armonía', durations: [60, 90] },
 ];
 
 export const PricingSettingsModal = ({ isOpen, onClose, db, appId, showMessage }) => {
