@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { collection as fsCollection, collectionGroup, query, where, getDocs, doc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { formatMoneyAr } from '../utils/money.js';
+import { mapClassTypeToSpanish } from '../utils/classHelpers.js';
 import { useAmountsHidden } from '../context/PrivacyContext.jsx';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -200,74 +201,237 @@ function MetricCard({ icon, value, label, color = 'gray', sub = '', isMoney = fa
   );
 }
 
-// ── Clases de hoy ─────────────────────────────────────────────────────────────
+// ── Clases de hoy: línea del día ─────────────────────────────────────────────
+// Deuda "real" de hoy: lo pendiente de este mes y de meses anteriores. Los
+// abonos ya cargados para el mes que viene no cuentan como deuda.
+const curYM = () => monthPrefix();
+const ymOfItem = (it) => String(it.classDate || it.periodStartDate || '').slice(0, 7);
+export const debtNowOf = (stu) => {
+  if (!stu) return 0;
+  if (!Array.isArray(stu.unpaidItems)) return stu.pendingBalance || 0;
+  const ym = curYM();
+  return stu.unpaidItems
+    .filter(it => { const m = ymOfItem(it); return !m || m <= ym; })
+    .reduce((n, it) => n + (Number(it.amount || it.price) || 0), 0);
+};
+
+const hhmmToMin = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+
+function Face({ stu, name, size = 40, ringCls = 'ring-gray-200', dim = false }) {
+  const initials = (name || '?').split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  return (
+    <span className={`block rounded-full overflow-hidden ring-[3px] ${ringCls} ring-offset-1 bg-gray-100 flex-shrink-0 ${dim ? 'grayscale opacity-60' : ''}`}
+      style={{ width: size, height: size }}>
+      {stu?.photoURL
+        ? <img src={stu.photoURL} alt="" draggable={false} className="w-full h-full object-cover pointer-events-none" />
+        : <span className="w-full h-full flex items-center justify-center text-xs font-black text-gray-500">{initials}</span>}
+    </span>
+  );
+}
+
+function LongPressButton({ onTap, onLong, children, ...rest }) {
+  const t = React.useRef(null);
+  const fired = React.useRef(false);
+  const start = () => { fired.current = false; clearTimeout(t.current); t.current = setTimeout(() => { fired.current = true; onLong && onLong(); }, 500); };
+  const end = () => clearTimeout(t.current);
+  return (
+    <button type="button" {...rest}
+      onPointerDown={start} onPointerUp={end} onPointerLeave={end} onPointerCancel={end}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => { if (fired.current) return; onTap && onTap(); }}
+      style={{ WebkitTouchCallout: 'none' }}>
+      {children}
+    </button>
+  );
+}
+
 function TodayClasses({ classes, students, db, appId, onOpenAttendance }) {
   const [localStatus, setLocalStatus] = useState({});
+  const [, setTick] = useState(0);
+  useEffect(() => { const id = setInterval(() => setTick(t => t + 1), 60000); return () => clearInterval(id); }, []);
 
+  const statusOf = (cls) => (cls.id in localStatus ? localStatus[cls.id] : cls.attendanceStatus);
   const mark = async (cls, status) => {
-    try {
-      await updateDoc(doc(db, `artifacts/${appId}/scheduledClasses`, cls.id), { attendanceStatus: status });
-      setLocalStatus(prev => ({ ...prev, [cls.id]: status }));
-    } catch {}
+    setLocalStatus(prev => ({ ...prev, [cls.id]: status }));
+    try { await updateDoc(doc(db, `artifacts/${appId}/scheduledClasses`, cls.id), { attendanceStatus: status }); }
+    catch (e) { console.error(e); setLocalStatus(prev => { const n = { ...prev }; delete n[cls.id]; return n; }); }
+  };
+  const cycle = (cls) => {
+    const st = statusOf(cls);
+    mark(cls, isPresent(st) ? 'ausente' : isAbsent(st) ? null : 'presente');
   };
 
-  if (!classes.length) {
-    return (
-      <div className="text-center py-6 text-gray-400 text-sm">Sin clases programadas para hoy</div>
-    );
+  // Agrupar por horario: una clase grupal (varios alumnos) es un solo lugar en la línea.
+  const slots = useMemo(() => {
+    const map = new Map();
+    classes.forEach(c => {
+      const t = c.startTime || c.classTime || '';
+      const key = c.studentType && c.studentType !== 'individual' ? `${t}|${c.studentType}` : `${t}|${c.id}`;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(c);
+    });
+    return Array.from(map.values());
+  }, [classes]);
+
+  if (!slots.length) {
+    return <div className="text-center py-6 text-gray-400 text-sm">Sin clases programadas para hoy</div>;
   }
 
+  const stuOf = (c) => (students || []).find(s => s.id === c.studentId);
+  const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+  const startOf = (g) => hhmmToMin(g[0].startTime || g[0].classTime);
+  const endOf = (g) => g[0].endTime ? hhmmToMin(g[0].endTime) : startOf(g) + (Number(g[0].duration) || 60);
+  let nowIdx = slots.findIndex(g => startOf(g) <= nowMin && nowMin < endOf(g));
+  const nextIdx = slots.findIndex(g => startOf(g) > nowMin);
+  const focus = [nowIdx, nextIdx].filter((i, k, arr) => i >= 0 && arr.indexOf(i) === k);
+
+  const all = classes.map(statusOf);
+  const p = all.filter(isPresent).length, a = all.filter(isAbsent).length;
+
+  const slotState = (g) => {
+    const sts = g.map(statusOf);
+    if (sts.every(isPresent)) return 'p';
+    if (sts.every(isAbsent)) return 'a';
+    if (sts.some(x => isPresent(x) || isAbsent(x))) return 'mix';
+    return '';
+  };
+  const ringFor = (st) => st === 'p' ? 'ring-green-500' : st === 'a' ? 'ring-rose-500' : st === 'mix' ? 'ring-amber-400' : 'ring-gray-200';
+
   return (
-    <div className="space-y-1.5">
-      {classes.map(cls => {
-        const status    = localStatus[cls.id] || cls.attendanceStatus;
-        const present   = isPresent(status);
-        const absent    = isAbsent(status);
-        const stu       = (students || []).find(s => s.id === cls.studentId);
-        const name      = stu?.name || cls.studentName || 'Alumno';
-        const hasDebt   = (stu?.pendingBalance || 0) > 0;
+    <div className="space-y-3">
+      <p className="text-[11px] text-gray-500 -mt-1">
+        {classes.length} alumno{classes.length !== 1 ? 's' : ''} · <span className="text-green-600 font-semibold">{p} presente{p !== 1 ? 's' : ''}</span> · <span className="text-rose-500 font-semibold">{a} ausente{a !== 1 ? 's' : ''}</span> · {classes.length - p - a} sin marcar
+      </p>
 
-        return (
-          <div key={cls.id}
-            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-colors
-              ${present ? 'bg-green-50 border-green-200' : absent ? 'bg-red-50 border-red-100' : 'bg-white border-gray-100 hover:border-gray-200'}`}>
-            {/* Hora */}
-            <span className="text-sm font-black text-gray-700 tabular-nums flex-shrink-0 w-12">
-              {cls.startTime || cls.classTime || '—'}
-            </span>
+      {/* Línea del día */}
+      <div className="bg-white border border-gray-100 rounded-2xl px-2 py-3 overflow-x-auto">
+        <div className="flex items-start gap-1" style={{ minWidth: slots.length > 10 ? slots.length * 52 : undefined }}>
+          {slots.map((g, i) => {
+            const isGroup = g.length > 1 || (g[0].studentType && g[0].studentType !== 'individual');
+            const st = slotState(g);
+            const first = g[0];
+            const stu = stuOf(first);
+            const debt = g.some(c => debtNowOf(stuOf(c)) > 0);
+            const isNow = i === nowIdx;
+            const past = endOf(g) <= nowMin;
+            return (
+              <LongPressButton key={first.id}
+                onTap={() => isGroup ? onOpenAttendance && onOpenAttendance(g) : cycle(first)}
+                onLong={() => onOpenAttendance && onOpenAttendance(g)}
+                title={isGroup ? `${mapClassTypeToSpanish(first.studentType)} · ${g.length} alumnos` : (stu?.name || first.studentName)}
+                className="flex-1 min-w-0 flex flex-col items-center gap-1 select-none touch-manipulation">
+                <span className={`relative rounded-full ${isNow ? 'outline outline-2 outline-offset-[5px] outline-violet-500' : ''}`}>
+                  {isGroup ? (
+                    <span className={`w-10 h-10 rounded-full ring-[3px] ring-offset-1 ${ringFor(st)} bg-violet-50 text-violet-700 flex items-center justify-center text-xs font-black`}>
+                      {g.length}
+                    </span>
+                  ) : (
+                    <Face stu={stu} name={stu?.name || first.studentName} ringCls={ringFor(st)} dim={st === 'a'} />
+                  )}
+                  {debt && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 border-2 border-white" />}
+                </span>
+                <span className={`text-[10px] tabular-nums font-semibold ${isNow ? 'text-violet-600' : past ? 'text-gray-400' : 'text-gray-600'}`}>
+                  {first.startTime || first.classTime}
+                </span>
+              </LongPressButton>
+            );
+          })}
+        </div>
+      </div>
 
-            {/* Avatar */}
-            <div className={`w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-[11px] font-bold text-white
-              ${hasDebt ? 'bg-rose-400' : 'bg-green-400'}`}>
-              {name[0]?.toUpperCase()}
-            </div>
+      {/* Ahora y próxima */}
+      {focus.length > 0 ? (
+        <div className="space-y-2">
+          {focus.map(i => {
+            const g = slots[i];
+            const first = g[0];
+            const isGroup = g.length > 1 || (first.studentType && first.studentType !== 'individual');
+            const stu = stuOf(first);
+            const st = statusOf(first);
+            const debt = debtNowOf(stu);
+            const tag = i === nowIdx ? 'Ahora' : 'Próxima';
+            return (
+              <div key={first.id} className="flex items-center gap-3 bg-white border border-gray-100 rounded-2xl px-3 py-2.5">
+                {isGroup
+                  ? <span className="w-11 h-11 rounded-full bg-violet-50 text-violet-700 flex items-center justify-center text-sm font-black flex-shrink-0">{g.length}</span>
+                  : <Face stu={stu} name={stu?.name || first.studentName} size={44} ringCls={ringFor(slotState(g))} dim={isAbsent(st)} />}
+                <button type="button" onClick={() => onOpenAttendance && onOpenAttendance(g)} className="flex-1 min-w-0 text-left">
+                  <p className={`text-[11px] font-bold ${tag === 'Ahora' ? 'text-violet-600' : 'text-gray-400'}`}>{tag} · {first.startTime || first.classTime}</p>
+                  <p className="text-sm font-bold text-gray-900 truncate">
+                    {isGroup ? `${mapClassTypeToSpanish(first.studentType)} · ${g.length} alumnos` : (stu?.name || first.studentName)}
+                  </p>
+                  {!isGroup && debt > 0 && <p className="text-[10px] font-semibold text-rose-500">Debe {formatMoneyAr(debt)}</p>}
+                </button>
+                {isGroup ? (
+                  <button type="button" onClick={() => onOpenAttendance && onOpenAttendance(g)}
+                    className="px-3 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold flex-shrink-0">Tomar lista</button>
+                ) : (
+                  <div className="flex gap-1 flex-shrink-0">
+                    <button type="button" onClick={() => mark(first, isPresent(st) ? null : 'presente')}
+                      className={`w-9 h-9 rounded-xl text-sm font-bold transition ${isPresent(st) ? 'bg-green-500 text-white' : 'bg-gray-100 text-gray-400 hover:bg-green-100 hover:text-green-600'}`}>✓</button>
+                    <button type="button" onClick={() => mark(first, isAbsent(st) ? null : 'ausente')}
+                      className={`w-9 h-9 rounded-xl text-sm font-bold transition ${isAbsent(st) ? 'bg-rose-500 text-white' : 'bg-gray-100 text-gray-400 hover:bg-rose-100 hover:text-rose-500'}`}>✗</button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="text-xs text-gray-400 text-center">No quedan más clases hoy.</p>
+      )}
+      <p className="text-[10px] text-gray-400 text-center">Tocá una foto: presente → ausente → sin marcar · punto rojo = debe · mantené apretado para abrir la clase</p>
+    </div>
+  );
+}
 
-            {/* Nombre */}
-            <button
-              onClick={() => onOpenAttendance && onOpenAttendance([cls])}
-              className="flex-1 text-left min-w-0">
-              <p className="text-sm font-semibold text-gray-800 truncate">{name}</p>
-              {hasDebt && <p className="text-[10px] text-rose-500 font-semibold">Debe {formatMoneyAr(stu.pendingBalance)}</p>}
-            </button>
+// ── Resumen del mes (plata) ───────────────────────────────────────────────────
+function MonthMoneyCard({ metrics, mesNombre, mesSiguiente }) {
+  const { amountsHidden } = useAmountsHidden();
+  const money = (v) => amountsHidden ? '••••••' : formatMoneyAr(v);
+  const total = metrics.totalIfAllPaid || 0;
+  const paidPct = total > 0 ? Math.min(100, Math.round(metrics.revenue / total * 100)) : 0;
+  const now = new Date();
+  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
+  return (
+    <div className="bg-white border border-gray-100 rounded-2xl p-4">
+      <div className="flex items-baseline justify-between">
+        <span className="text-sm text-gray-500 capitalize">{mesNombre}</span>
+        <span className="text-[11px] text-gray-400">{daysLeft === 0 ? 'último día del mes' : `faltan ${daysLeft} día${daysLeft !== 1 ? 's' : ''}`}</span>
+      </div>
+      <div className="flex items-baseline gap-2 mt-1">
+        <span className="font-ticket text-3xl font-semibold text-gray-900 tabular-nums">{money(total)}</span>
+        <span className="text-xs text-gray-500">facturado</span>
+      </div>
+      <div className="flex h-3 rounded-full overflow-hidden bg-gray-100 mt-3 mb-2">
+        <div className="bg-green-500 transition-all" style={{ width: `${paidPct}%` }} />
+        <div className="bg-rose-400 transition-all" style={{ width: `${total > 0 ? 100 - paidPct : 0}%` }} />
+      </div>
+      <div className="flex justify-between text-xs">
+        <span className="text-gray-600"><span className="inline-block w-2 h-2 rounded-full bg-green-500 mr-1.5" />Cobrado <b className="text-gray-900">{money(metrics.revenue)}</b> · {paidPct}%</span>
+        <span className="text-rose-600">Falta <b>{money(metrics.pendingAmount)}</b></span>
+      </div>
+      {metrics.overdueAmount > 0 && (
+        <p className="text-[11px] text-gray-400 text-right mt-0.5">incluye {money(metrics.overdueAmount)} de meses anteriores</p>
+      )}
+      {metrics.nextMonthLoaded > 0 && (
+        <div className="border-t border-gray-100 mt-3 pt-3 flex items-center gap-2 text-xs">
+          <span className="flex-1 text-gray-600">{mesSiguiente} ya cargado</span>
+          <b className="text-gray-900">{money(metrics.nextMonthLoaded)}</b>
+          {metrics.nextMonthPaid > 0 && (
+            <span className="bg-green-100 text-green-800 font-semibold px-2 py-0.5 rounded-full">{money(metrics.nextMonthPaid)} adelantado</span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
-            {/* Botones asistencia */}
-            <div className="flex gap-1 flex-shrink-0">
-              <button
-                onClick={() => mark(cls, present ? null : 'presente')}
-                className={`w-8 h-8 rounded-lg text-sm font-bold transition
-                  ${present ? 'bg-green-500 text-white' : 'bg-gray-100 text-gray-400 hover:bg-green-100 hover:text-green-600'}`}>
-                ✓
-              </button>
-              <button
-                onClick={() => mark(cls, absent ? null : 'ausente')}
-                className={`w-8 h-8 rounded-lg text-sm font-bold transition
-                  ${absent ? 'bg-red-400 text-white' : 'bg-gray-100 text-gray-400 hover:bg-red-100 hover:text-red-500'}`}>
-                ✗
-              </button>
-            </div>
-          </div>
-        );
-      })}
+function SmallStat({ label, value }) {
+  return (
+    <div className="bg-white border border-gray-100 rounded-xl px-3 py-2.5">
+      <div className="text-[11px] text-gray-500">{label}</div>
+      <div className="font-ticket text-xl font-semibold text-gray-900 tabular-nums leading-tight">{value}</div>
     </div>
   );
 }
@@ -275,7 +439,7 @@ function TodayClasses({ classes, students, db, appId, onOpenAttendance }) {
 // ── Pendientes ────────────────────────────────────────────────────────────────
 function PendingAlerts({ studentsWithStats, pendingReceiptsCount, onOpenReceipts, onFilterDebtors }) {
   const debtors = useMemo(() =>
-    (studentsWithStats || []).filter(s => !s.isArchived && (s.pendingBalance || 0) > 0),
+    (studentsWithStats || []).filter(s => !s.isArchived && debtNowOf(s) > 0),
   [studentsWithStats]);
 
   const items = [
@@ -455,26 +619,12 @@ export function TodayDashboard({
             <BirthdayBanner students={studentsWithStats} />
           )}
 
-          {/* Métricas */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <MetricCard
-              icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>}
-              value={metrics.active} label="Alumnos activos" color="blue" />
-            <MetricCard
-              icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>}
-              value={formatMoneyAr(metrics.revenue)} label={`Cobrado de ${mesNombre}`} color="green" isMoney />
-            <MetricCard
-              icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>}
-              value={formatMoneyAr(metrics.pendingAmount)} label="Por cobrar" sub={metrics.overdueAmount > 0 ? `incluye ${formatMoneyAr(metrics.overdueAmount)} atrasado` : ''} color="rose" isMoney />
-            <MetricCard
-              icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>}
-              value={formatMoneyAr(metrics.totalIfAllPaid)} label={`Facturación de ${mesNombre}`} sub={metrics.nextMonthLoaded > 0 ? `${mesSiguiente}: ${formatMoneyAr(metrics.nextMonthLoaded)} cargado aparte` : ''} color="purple" isMoney />
-            <MetricCard
-              icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>}
-              value={`${metrics.rate}%`} label="Asistencia del mes" color={metrics.rate >= 70 ? 'green' : 'amber'} />
-            <MetricCard
-              icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>}
-              value={metrics.weekClasses} label="Clases esta semana" color="rose" />
+          {/* Resumen del mes */}
+          <MonthMoneyCard metrics={metrics} mesNombre={mesNombre} mesSiguiente={mesSiguiente} />
+          <div className="grid grid-cols-3 gap-2">
+            <SmallStat label="Alumnos activos" value={metrics.active} />
+            <SmallStat label="Asistencia" value={`${metrics.rate}%`} />
+            <SmallStat label="Clases semana" value={metrics.weekClasses} />
           </div>
 
           {/* Clases de hoy */}
