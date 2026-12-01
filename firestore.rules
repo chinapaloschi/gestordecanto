@@ -334,6 +334,25 @@ service cloud.firestore {
     match /{path=**}/practiceSessions/{sessionId} {
       allow read: if isStaff();
     }
+    // Lecturas en bloque (collectionGroup) que usa el Backup del panel.
+    match /{path=**}/payments/{docId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/priceIncreases/{docId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/options/{docId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/attendees/{docId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/movimientos/{docId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/entries/{docId} {
+      allow read: if isStaff();
+    }
     match /{path=**}/deviceTokens/{tokenId} {
       allow read: if isStaff();
     }

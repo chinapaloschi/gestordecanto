@@ -562,6 +562,10 @@ const BACKUP_TOP_LEVEL_COLLECTIONS = [
     // Servicios Fijos + el PIN de la página de escaneo no estaban cubiertos.
     'attendance', 'fixedPayments', 'fixedPaymentSettings',
     'fixedPaymentReminderLog', 'scanAccess',
+    // Agregadas para que el backup cubra TODO lo que la app guarda:
+    'publicSettings', 'secureLogins', 'publicPushTokens', 'fcmTokens',
+    // Fuera a propósito: loginAttempts (contadores temporales de intentos
+    // de login, se regeneran solos).
 ];
 
 // Subcolecciones reales que viven anidadas bajo un documento padre (no se
@@ -572,7 +576,26 @@ const BACKUP_TOP_LEVEL_COLLECTIONS = [
 // 'tickets' cubre tanto events/{id}/tickets como studentTickets/{id}/tickets
 // (mismo nombre de subcolección, collectionGroup trae ambas). 'messages' son
 // los mensajes por alumno (students/{id}/messages).
-const BACKUP_SUBCOLLECTIONS = ['repertoire', 'receipts', 'voiceNotes', 'tickets', 'messages', 'practiceSessions', 'deviceTokens'];
+// Ahora sí todas las subcolecciones que usa la app, incluido el índice de
+// PIN (pinIndex/{pin}/entries) y los pagos dentro de cada alumno
+// (students/{id}/payments), que antes quedaban afuera.
+const BACKUP_SUBCOLLECTIONS = [
+    'repertoire', 'receipts', 'voiceNotes', 'tickets', 'messages', 'practiceSessions', 'deviceTokens',
+    'payments',        // students/{id}/payments
+    'priceIncreases',  // students/{id}/priceIncreases (historial de aumentos)
+    'options',         // massEvents/{id}/options
+    'attendees',       // massEvents/{id}/attendees
+    'movimientos',     // lenceriaStock/{id}/movimientos
+    'entries',         // pinIndex/{pin}/entries
+];
+
+// Un collectionGroup trae todo lo que se llame igual en toda la base. Nos
+// quedamos sólo con lo de esta app y sólo con lo ANIDADO bajo otro
+// documento (artifacts/{app}/x/{id}/sub/{doc} = 6+ segmentos): 'payments'
+// también es el nombre de una colección de primer nivel, que ya se copia
+// aparte y no tiene que duplicarse acá.
+const isNestedDocOfApp = (path, appId) =>
+    path.startsWith(`artifacts/${appId}/`) && path.split('/').length >= 6;
 
 function backupReviveDates(obj) {
     Object.keys(obj).forEach(key => {
@@ -641,7 +664,7 @@ export const BackupRestoreModal = ({ isOpen, onClose, db, userId, appId, showMes
                     // la base — filtramos por el prefijo del path para quedarnos
                     // sólo con lo de esta app.
                     data[`_sub_${subName}`] = snap.docs
-                        .filter(d => d.ref.path.startsWith(`artifacts/${appId}/`))
+                        .filter(d => isNestedDocOfApp(d.ref.path, appId))
                         .map(d => ({ path: d.ref.path, ...d.data() }));
                 } catch (e) {
                     console.error(`Error leyendo subcolección ${subName}:`, e);
@@ -649,6 +672,9 @@ export const BackupRestoreModal = ({ isOpen, onClose, db, userId, appId, showMes
                 }
             }
             setExportStatus('Armando el archivo...');
+            const totalDocs = Object.values(data).reduce((n, arr) => n + (Array.isArray(arr) ? arr.length : 0), 0);
+            data._meta = { exportedAt: new Date().toISOString(), appId, totalDocs,
+                counts: Object.fromEntries(Object.entries(data).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, v.length])) };
 
             const jsonString = JSON.stringify(data, (key, value) => {
                 if (value && typeof value.toDate === 'function') {
@@ -668,7 +694,7 @@ export const BackupRestoreModal = ({ isOpen, onClose, db, userId, appId, showMes
             if (failed.length > 0) {
                 showMessage(`Backup descargado, pero no se pudo leer: ${failed.join(', ')}. Avisale a Javier.`, 'error');
             } else {
-                showMessage('Copia de seguridad exportada exitosamente!', 'success');
+                showMessage(`Copia de seguridad exportada: ${totalDocs} documentos.`, 'success');
             }
         } catch (e) {
             console.error("Error exporting data: ", e);
@@ -731,7 +757,7 @@ export const BackupRestoreModal = ({ isOpen, onClose, db, userId, appId, showMes
                     if (!Array.isArray(importedData[key])) continue;
                     const snap = await getDocs(collectionGroup(db, subName));
                     snap.docs
-                        .filter(d => d.ref.path.startsWith(`artifacts/${appId}/`))
+                        .filter(d => isNestedDocOfApp(d.ref.path, appId))
                         .forEach(d => batchOperations.push({ type: 'delete', ref: d.ref }));
                 }
 
