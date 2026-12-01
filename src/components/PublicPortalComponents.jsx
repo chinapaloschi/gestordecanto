@@ -19,7 +19,7 @@ import { exportPaymentPDF, sharePayment } from '../utils/paymentPDF.js';
 import { getLocalToday } from '../utils/dateHelpers.js';
 import { surchargePct } from '../utils/businessRules.js';
 // ▼▼▼ REEMPLAZÁ TU COMPONENTE PublicTicketsSection ENTERO CON ESTA VERSIÓN ▼▼▼
-export const PublicTicketsSection = ({ db, appId, student }) => {
+export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
   const [tickets, setTickets] = React.useState([]);
   const [eventsById, setEventsById] = React.useState({});
   const [qrCache, setQrCache] = React.useState({});
@@ -278,6 +278,70 @@ export const PublicTicketsSection = ({ db, appId, student }) => {
           const isExpanded = openEventId === g.id;
           const hasSold = g.ticketsSold > 0;
           const canReveal = g.ticketsVisible && g.rows.length > 0;
+          const expandedBody = (<>
+                  {canReveal ? (
+                    <ul className="divide-y divide-gray-100">
+                      {g.rows.map(t => (
+                        <li key={t.id}>
+                          <button type="button" onClick={() => setSelectedTicket(t)} className="w-full flex justify-between items-center py-2.5 text-left hover:bg-rose-50 rounded-md px-2 transition">
+                            <span className="min-w-0">
+                              <span className="block font-semibold text-sm text-gray-800">{t.ticketNumber ? `Entrada N° ${t.ticketNumber}` : `ID: ${t.id.slice(0, 6)}...`}</span>
+                              {t.guestName && <span className="block text-xs text-gray-500 truncate">{t.guestName}</span>}
+                            </span>
+                            <StatusBadge status={t.status} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : hasSold ? (
+                    <p className="text-xs text-gray-500 py-2">
+                      Tenés {g.ticketsSold} {g.ticketsSold === 1 ? 'entrada confirmada' : 'entradas confirmadas'}. El código para presentar en la puerta va a aparecer acá cuando esté habilitado.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-gray-500 py-2">Sos parte de esta muestra. Todavía no tenés entradas asignadas.</p>
+                  )}
+          </>);
+          // Diseño nuevo del portal: misma información y mismas entradas/QR,
+          // solo cambia cómo se ve la tarjeta.
+          if (v2) return (
+            <div key={g.id} className="rounded-3xl border border-gray-100 bg-white overflow-hidden">
+              <div className="bg-[#993556] text-white px-4 pt-4 pb-4">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-[11px] tracking-[0.12em] uppercase text-white/70 font-semibold">Muestra</p>
+                  {hasSold && (
+                    <span className="flex-shrink-0 text-[11px] font-semibold text-white bg-white/20 px-2.5 py-0.5 rounded-full">
+                      {g.paid ? 'Pagado' : 'Pendiente de pago'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-lg font-semibold mt-1.5 leading-snug">{g.title}</p>
+                <p className="text-white/85 text-[13px] mt-0.5 capitalize">{g.when} hs{g.location ? ` · ${g.location}` : ''}</p>
+              </div>
+              <div className="flex items-center gap-3 px-4 py-3">
+                <div className="flex-1 min-w-0">
+                  {hasSold ? (
+                    <>
+                      <p className="text-2xl font-semibold text-gray-900 tabular-nums leading-none">{g.ticketsSold}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">{g.ticketsSold === 1 ? 'entrada' : 'entradas'}</p>
+                    </>
+                  ) : (
+                    <p className="text-xs text-gray-500">Todavía no tenés entradas asignadas.</p>
+                  )}
+                </div>
+                {hasSold && (
+                  <button type="button" onClick={() => setOpenEventId(isExpanded ? null : g.id)}
+                    className="flex-shrink-0 px-4 py-2.5 rounded-xl bg-gray-900 text-white text-[13px] font-semibold active:scale-[0.97] transition">
+                    {isExpanded ? 'Ocultar' : 'Ver mis entradas'}
+                  </button>
+                )}
+              </div>
+              {isExpanded && hasSold && (
+                <div className="px-4 pb-4 pt-1 border-t border-gray-100">
+                  {expandedBody}
+                </div>
+              )}
+            </div>
+          );
           return (
             <div key={g.id} className="relative rounded-2xl border border-gray-100 shadow-md bg-white overflow-hidden">
               <button
@@ -322,27 +386,7 @@ export const PublicTicketsSection = ({ db, appId, student }) => {
 
               {isExpanded && (
                 <div className="px-5 pb-4 pt-1 border-t border-gray-100">
-                  {canReveal ? (
-                    <ul className="divide-y divide-gray-100">
-                      {g.rows.map(t => (
-                        <li key={t.id}>
-                          <button type="button" onClick={() => setSelectedTicket(t)} className="w-full flex justify-between items-center py-2.5 text-left hover:bg-rose-50 rounded-md px-2 transition">
-                            <span className="min-w-0">
-                              <span className="block font-semibold text-sm text-gray-800">{t.ticketNumber ? `Entrada N° ${t.ticketNumber}` : `ID: ${t.id.slice(0, 6)}...`}</span>
-                              {t.guestName && <span className="block text-xs text-gray-500 truncate">{t.guestName}</span>}
-                            </span>
-                            <StatusBadge status={t.status} />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : hasSold ? (
-                    <p className="text-xs text-gray-500 py-2">
-                      Tenés {g.ticketsSold} {g.ticketsSold === 1 ? 'entrada confirmada' : 'entradas confirmadas'}. El código para presentar en la puerta va a aparecer acá cuando esté habilitado.
-                    </p>
-                  ) : (
-                    <p className="text-xs text-gray-500 py-2">Sos parte de esta muestra. Todavía no tenés entradas asignadas.</p>
-                  )}
+                  {expandedBody}
                 </div>
               )}
             </div>

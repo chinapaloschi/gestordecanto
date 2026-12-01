@@ -9,8 +9,8 @@ import { BANK_INFO, copyToClipboard } from './PublicPortalComponents.jsx';
 import { __uploadReceiptInline__PATCH__ } from '../utils/authHelpers.js';
 import { resizeImageFile } from '../utils/imageResize.js';
 import { Toast } from './Toast.jsx';
-import { surchargePct } from '../utils/businessRules.js';
-export function MinimalReceiptUpload({ appId, student, totalHoy, aplicaRecargo, onRecalculate, receipts = [] }) {
+import { surchargePct, surchargeDay } from '../utils/businessRules.js';
+export function MinimalReceiptUpload({ appId, student, totalHoy, aplicaRecargo, onRecalculate, receipts = [], variant = 'classic', title = '', debtItems = [] }) {
   const [file, setFile] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
@@ -80,6 +80,93 @@ export function MinimalReceiptUpload({ appId, student, totalHoy, aplicaRecargo, 
       setBusy(false);
     }
   };
+
+  // ── Diseño nuevo del portal (mismo envío, misma validación; solo cambia la vista) ──
+  const [showDetail, setShowDetail] = React.useState(false);
+  if (variant === 'v2') {
+    const now = new Date();
+    const dueChip = aplicaRecargo
+      ? { text: `Con recargo +${surchargePct()}%`, cls: 'bg-red-100 text-red-800' }
+      : { text: `Vence el ${surchargeDay()}/${now.getMonth() + 1}`, cls: 'bg-amber-100 text-amber-900' };
+    return (
+      <div className="bg-white rounded-3xl border border-gray-100 p-4">
+        <Toast open={!!toast} kind={toast?.kind}>{toast?.text}</Toast>
+        <input ref={fileInputRef} type="file" accept=".pdf,image/*" onChange={onPick} className="hidden" id="receipt-upload" />
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[13px] text-gray-500 first-letter:uppercase">{title || 'Tu cuota'}</span>
+          <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${dueChip.cls}`}>{dueChip.text}</span>
+        </div>
+        <div className="flex items-baseline justify-between gap-2 mt-0.5">
+          <span className="text-[32px] font-semibold text-gray-900 tabular-nums leading-tight">{totalHoy == null ? '—' : `$ ${fmtAr(totalHoy)}`}</span>
+          {debtItems.length > 0 && (
+            <button type="button" onClick={() => setShowDetail(v => !v)} className="text-xs font-semibold text-[#993556]">
+              {showDetail ? 'Ocultar' : 'Ver detalle'}
+            </button>
+          )}
+        </div>
+        {showDetail && debtItems.length > 0 && (
+          <div className="mt-2 rounded-2xl bg-[#faf7f5] px-3 py-2 space-y-1">
+            {debtItems.map((it, i) => (
+              <div key={i} className="flex items-center justify-between text-xs text-gray-600">
+                <span>{it.label}</span><span className="font-semibold tabular-nums">$ {fmtAr(it.amount)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {isAlreadyPending && (
+          <div className="mt-3 flex items-center gap-2.5 p-3 bg-amber-50 rounded-2xl">
+            <span className="text-lg">🕐</span>
+            <p className="text-xs text-amber-900"><b>Comprobante en revisión.</b> Sandra lo revisa y te avisa.</p>
+          </div>
+        )}
+        {isRejected && (
+          <div className="mt-3 p-3 bg-red-50 rounded-2xl text-xs text-red-800">
+            <b>Comprobante rechazado.</b>{thisMonthReceipt?.rejectionNote ? ` ${thisMonthReceipt.rejectionNote}` : ''} Podés enviar uno nuevo abajo.
+          </div>
+        )}
+
+        {/* 1. Alias */}
+        <div className="flex gap-2.5 mt-4">
+          <span className="w-6 h-6 rounded-full bg-rose-50 text-[#72243E] text-xs font-semibold flex items-center justify-center flex-shrink-0">1</span>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs text-gray-500">Transferí al alias</p>
+            <button type="button" onClick={handleCopy}
+              className="mt-1 w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#faf7f5] active:bg-rose-50 transition">
+              <span className="font-mono text-sm text-gray-900 truncate">{BANK_INFO.alias}</span>
+              <span className={`text-xs font-semibold ${copied ? 'text-green-700' : 'text-[#993556]'}`}>{copied ? 'Copiado' : 'Copiar'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 2. Comprobante */}
+        <div className="flex gap-2.5 mt-3">
+          <span className={`w-6 h-6 rounded-full text-xs font-semibold flex items-center justify-center flex-shrink-0 ${file ? 'bg-green-100 text-green-800' : 'bg-rose-50 text-[#72243E]'}`}>{file ? '✓' : '2'}</span>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs text-gray-500">Subí el comprobante</p>
+            {!file ? (
+              <label htmlFor="receipt-upload"
+                className="mt-1 flex items-center justify-center gap-2 w-full py-3 rounded-xl border border-dashed border-gray-300 text-sm text-gray-600 cursor-pointer active:bg-gray-50">
+                📎 Elegir foto o PDF
+              </label>
+            ) : (
+              <div className="mt-1 flex items-center gap-2 px-3 py-2.5 rounded-xl border border-green-200 bg-green-50">
+                <span className="flex-1 min-w-0 text-sm text-gray-900 truncate">{file.name}</span>
+                <button type="button" onClick={() => { setFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}
+                  className="text-xs font-semibold text-gray-500">Cambiar</button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <button type="button" disabled={!file || busy || isAlreadyPending} onClick={doUpload}
+          className="mt-4 w-full py-3.5 rounded-2xl font-semibold text-sm text-white bg-[#993556] disabled:bg-rose-200 transition active:scale-[0.98]">
+          {busy ? 'Enviando…' : isAlreadyPending ? 'Ya enviaste el comprobante de este mes' : 'Enviar comprobante'}
+        </button>
+        <p className="text-[11px] text-gray-400 text-center mt-2">PDF o imagen, hasta 15 MB</p>
+      </div>
+    );
+  }
 
   return (
     <div className="px-4 py-4 space-y-4">

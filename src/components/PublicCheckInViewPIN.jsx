@@ -1743,6 +1743,17 @@ const renderCalendarGrid = () => {
             const heroDays = next ? daysBetweenKeys(todayKey, next.date) : null;
             const heroCanMark = next && heroDays >= 0 && heroDays <= ATTENDANCE_WINDOW_DAYS;
             const heroDone = next && (frozenIds || []).includes(next.id);
+            // Detalle de lo que se debe (mismo cálculo que el cartel "Cuota pendiente").
+            const debtNow = new Date(todayKey + 'T12:00:00');
+            const debtItemsAll = [
+              ...currentMonthUnpaidPackages.map(pkg => ({ label: 'Abono mensual', amount: withSurcharge(Number(pkg.amount ?? pkg.monto ?? pkg.total ?? 0), pkg.periodStartDate, debtNow).amount })),
+              ...unpaidClasses.map(cls => ({ label: `Clase suelta · ${dayLabel(cls.classDate)}`, amount: withSurcharge(Number(cls.price ?? cls.amount ?? 0), cls.classDate, debtNow).amount })),
+              ...unpaidFlexCredits.map(fc => {
+                const total = fc.amount || 0;
+                const mpc = fc.montoPorClase || (fc.clasesTotal ? Math.round(total / fc.clasesTotal) : total);
+                return { label: 'Abono flexible', amount: withSurcharge(Math.max(total - (fc.clasesPagadas || 0) * mpc, 0), fc.periodStartDate, debtNow).amount };
+              }),
+            ].filter(it => it.amount > 0);
             const heroWhen = !next ? '' : isToday ? 'Hoy' : isTomorrow ? 'Mañana' : capitalize(next.__dt.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric' }));
 
             return <div className="space-y-3">
@@ -1781,7 +1792,7 @@ const renderCalendarGrid = () => {
                   <div><p className="font-display font-semibold text-green-800 text-sm">Cuota al día</p><p className="text-xs text-green-600 mt-0.5">{mesActualLabel} pagado. Gracias.</p></div>
                 </div>
               )}
-              {showDue && (() => {
+              {showDue && !newLook && (() => {
                 // Antes el cartel sólo mostraba el total, sin decir de dónde
                 // salía — un alumno con abono + una clase suelta sin pagar no
                 // tenía forma de saber qué componía ese número sin
@@ -1837,8 +1848,14 @@ const renderCalendarGrid = () => {
 
               {!forcedStudent && <NotificationStatusBanner db={db} appId={appId} studentId={student?.id} showToast={showToast} />}
 
+              {/* CTA pago — diseño nuevo: una sola tarjeta con monto, pasos y envío */}
+              {showCta && newLook && (
+                <MinimalReceiptUpload variant="v2" appId={appId} student={student} totalHoy={publicTotalToday}
+                  aplicaRecargo={publicSurchargeApplies} receipts={receipts} debtItems={debtItemsAll}
+                  title={debtItemsAll.length > 1 ? 'Total a pagar' : `Cuota de ${mesActualLabel.split(' ')[0].toLowerCase()}`} />
+              )}
               {/* CTA pago */}
-              {showCta && (
+              {showCta && !newLook && (
                 <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
                   <div className="bg-rose-600 text-white px-4 py-2.5 flex items-center gap-2">
                     <svg className="w-4 h-4 text-rose-100" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path strokeLinecap="round" d="M2 10h20"/></svg>
@@ -1854,7 +1871,7 @@ const renderCalendarGrid = () => {
               {/* Muestras (entradas) y eventos confirmados -- antes vivían en
                   la pestaña Clases, donde quedaban escondidos; ahora se ven
                   apenas se entra al portal. */}
-              <PublicTicketsSection db={db} appId={appId} student={student} />
+              <PublicTicketsSection db={db} appId={appId} student={student} v2={newLook} />
               <EventConfirmationPopup
                 isOpen={showEventPopup}
                 onClose={() => setShowEventPopup(false)}
@@ -2017,6 +2034,9 @@ const renderCalendarGrid = () => {
                 </div>
                 <div><p className="font-display font-semibold text-green-800 text-sm">Cuota al día</p><p className="text-xs text-green-600 mt-0.5">{mesActualLabel} pagado.</p></div>
               </div>
+            ) : publicTotalToday > 0 && newLook ? (
+              <MinimalReceiptUpload variant="v2" appId={appId} student={student} totalHoy={publicTotalToday}
+                aplicaRecargo={publicSurchargeApplies} receipts={receipts} title="Total a pagar" />
             ) : publicTotalToday > 0 ? (
               <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
                 <div className="bg-rose-600 text-white px-4 py-2.5 flex items-center gap-2">
