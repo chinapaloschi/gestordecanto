@@ -1098,8 +1098,17 @@ export const StudentDetailsModal = ({
                       {[...recentClasses].reverse().map((cls, i) => {
                         const pr = isPresent(cls.attendanceStatus), ab = isAbsent(cls.attendanceStatus);
                         return (
-                          <div key={i} className="flex items-center justify-between px-3 py-1.5 bg-gray-50 rounded-lg text-xs">
-                            <span className="text-gray-700">{formatDateToDDMMYYYY(new Date(cls.classDate + 'T12:00:00'))} · {cls.startTime}</span>
+                          <div key={i} className="flex items-center justify-between gap-2 px-3 py-1.5 bg-gray-50 rounded-lg text-xs">
+                            <span className="text-gray-700 flex items-center gap-2 min-w-0">
+                              {formatDateToDDMMYYYY(new Date(cls.classDate + 'T12:00:00'))} · {cls.startTime}
+                              {(() => {
+                                const t = cls.studentType || cls.classType;
+                                const tone = (t === 'group' || t === 'grupal') ? 'bg-amber-100 text-amber-800'
+                                  : (t === 'choir' || t === 'coral') ? 'bg-pink-100 text-pink-800'
+                                  : 'bg-blue-100 text-blue-800';
+                                return t ? <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${tone}`}>{mapClassTypeToSpanish(t)}</span> : null;
+                              })()}
+                            </span>
                             <span className={`font-bold ${pr ? 'text-green-600' : ab ? 'text-red-500' : 'text-gray-400'}`}>{pr ? 'Presente' : ab ? 'Ausente' : 'Sin marcar'}</span>
                           </div>
                         );
