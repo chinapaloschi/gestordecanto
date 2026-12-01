@@ -420,6 +420,8 @@ export const StudentDetailsModal = ({
   const [showDeleteDebt,    setShowDeleteDebt]    = useState(false);
   const [deletingDebt,      setDeletingDebt]      = useState(false);
   const [pinBusy,           setPinBusy]           = useState(false);
+  const [fichaTab,          setFichaTab]          = useState('pagos');
+  const [showDangerZone,    setShowDangerZone]    = useState(false);
   // PIN del portal: se guarda en studentPins/{id} (privado), no en el doc
   // público del alumno. Mientras dure la migración, cae al campo viejo.
   const [portalPin,         setPortalPin]         = useState(null);
@@ -765,39 +767,55 @@ export const StudentDetailsModal = ({
   );
 
   // ── MODO VISUALIZACIÓN ──────────────────────────────────────────────────────
+  // ── Ficha rediseñada: resumen arriba, 3 acciones principales, pestañas, y
+  // lo que borra/archiva agrupado al final (cerrado por defecto). Mismas
+  // funciones que antes; sólo cambia el orden y la presentación.
+  const lastPay = recentPayments[0] || null;
+  const lastPayDate = (() => {
+    const v = lastPay && (lastPay.paidAt || lastPay.paymentDate);
+    const ms = v?.toDate ? v.toDate().getTime() : (typeof v?.seconds === 'number' ? v.seconds * 1000 : null);
+    return ms ? new Date(ms).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : null;
+  })();
+  const nextDayShort = nextClass ? new Date(nextClass.classDate + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'short' }) : '';
+  const tabBtn = (id, label, count) => (
+    <button key={id} type="button" onClick={() => setFichaTab(id)}
+      className={`flex-1 py-2.5 text-xs font-bold transition border-b-2 ${fichaTab === id ? 'border-rose-600 text-rose-700' : 'border-transparent text-gray-400 hover:text-gray-600'}`}>
+      {label}{count ? <span className="ml-1 text-[10px] font-black text-amber-600">({count})</span> : null}
+    </button>
+  );
+  const pendingFlex = flexCredits.filter(fc => !fc.isPaidForPackage).length;
+
   return (
     <>
       <div className="bg-white rounded-xl overflow-hidden">
 
-        {/* HEADER */}
-        <div className={`px-5 pt-5 pb-4 ${hasDebt ? 'bg-red-50' : 'bg-emerald-50'}`}>
-          <div className="flex items-start gap-4">
-            <ProfilePictureUploader db={db} appId={appId} student={localStudent} setStudent={setLocalStudent} />
-            <div className="flex-1 min-w-0 pt-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="font-black text-gray-900 text-lg uppercase leading-tight">{localStudent.name}</h2>
+        {/* HEADER: foto + nombre + estado */}
+        <div className={`px-5 pt-5 pb-4 ${hasDebt ? 'bg-rose-50' : 'bg-emerald-50'}`}>
+          <div className="flex items-center gap-4">
+            <div className="flex-shrink-0">
+              <ProfilePictureUploader db={db} appId={appId} student={localStudent} setStudent={setLocalStudent} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h2 className="font-black text-gray-900 text-lg leading-tight truncate">{localStudent.name}</h2>
                 <button onClick={() => setIsEditing(true)} className="p-1 rounded-full hover:bg-black/10 text-gray-400 flex-shrink-0" title="Editar perfil">
                   <IconEdit />
                 </button>
               </div>
-
-              {/* Badge deuda */}
-              {hasDebt ? (
-                <span className="inline-flex items-center gap-1 mt-1 text-xs font-bold text-red-700 bg-red-100 px-2.5 py-1 rounded-full">
-                  🔴 Debe {formatMoneyAr(debt)}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 mt-1 text-xs font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
-                  ✅ Al día
-                </span>
-              )}
-
-              {/* Vocal + nivel */}
-              {(localStudent.vocal && localStudent.vocal !== 'Sin definir') || localStudent.level ? (
-                <p className="text-xs text-gray-400 mt-1">
-                  {[localStudent.vocal !== 'Sin definir' && localStudent.vocal, localStudent.level].filter(Boolean).join(' · ')}
-                </p>
-              ) : null}
+              <p className="text-xs text-gray-500 mt-0.5 truncate">
+                {[
+                  localStudent.level,
+                  localStudent.vocal !== 'Sin definir' && localStudent.vocal,
+                  nextClass && `${mapClassTypeToSpanish(nextClass.studentType || nextClass.classType)} · ${nextDayShort} ${nextClass.startTime}`,
+                ].filter(Boolean).join(' · ')}
+              </p>
+              <div className="mt-1.5">
+                {hasDebt ? (
+                  <span className="inline-flex items-center text-xs font-bold text-rose-700 bg-rose-100 px-2.5 py-1 rounded-full">Debe {formatMoneyAr(debt)}</span>
+                ) : (
+                  <span className="inline-flex items-center text-xs font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">Al día</span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -832,122 +850,101 @@ export const StudentDetailsModal = ({
           </div>
         </div>
 
-        <div className="px-5 py-4 space-y-5">
+        <div className="px-5 py-4 space-y-4">
 
-          {/* PRÓXIMA CLASE */}
-          {nextClass && (
-            <div className="flex items-center gap-3 p-3 bg-blue-50 border border-blue-100 rounded-xl">
-              <svg className="w-5 h-5 text-blue-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-              </svg>
-              <div>
-                <p className="text-[10px] font-bold text-blue-500 uppercase tracking-wider">Próxima clase</p>
-                <p className="text-sm font-semibold text-blue-900">
-                  {formatDateToDDMMYYYY(new Date(nextClass.classDate + 'T12:00:00'))} · {nextClass.startTime} hs
-                </p>
-              </div>
+          {/* RESUMEN */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="bg-gray-50 rounded-xl px-2.5 py-2 min-w-0">
+              <p className="text-[10px] text-gray-400 font-semibold">Próxima clase</p>
+              <p className="text-xs font-bold text-gray-800 mt-0.5 truncate">
+                {nextClass ? `${nextDayShort} ${formatDateToDDMMYYYY(new Date(nextClass.classDate + 'T12:00:00')).slice(0, 5)} · ${nextClass.startTime}` : '—'}
+              </p>
             </div>
-          )}
-
-          {/* DOTS ASISTENCIAS */}
-          {recentClasses.length > 0 && (
-            <div>
-              <p className={labelCls}>Últimas {recentClasses.length} clases</p>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {recentClasses.map((cls, i) => {
-                  const p = isPresent(cls.attendanceStatus);
-                  const a = isAbsent(cls.attendanceStatus);
-                  return (
-                    <div key={i} title={`${cls.classDate} ${cls.startTime}`}
-                      className={`w-5 h-5 rounded-full flex-shrink-0 border-2 border-white shadow-sm
-                        ${p ? 'bg-green-500' : a ? 'bg-red-400' : 'bg-gray-200'}`}
-                    />
-                  );
-                })}
-                <span className="ml-1 text-xs text-gray-400">
-                  <span className="text-green-600 font-bold">{recentClasses.filter(c => isPresent(c.attendanceStatus)).length} ✓</span>
-                  {' · '}
-                  <span className="text-red-500 font-bold">{recentClasses.filter(c => isAbsent(c.attendanceStatus)).length} ✗</span>
-                  {' · '}
-                  <span className="text-gray-400">{recentClasses.filter(c => !isPresent(c.attendanceStatus) && !isAbsent(c.attendanceStatus)).length} —</span>
-                </span>
-              </div>
+            <div className="bg-gray-50 rounded-xl px-2.5 py-2 min-w-0">
+              <p className="text-[10px] text-gray-400 font-semibold">Último pago</p>
+              <p className="text-xs font-bold text-gray-800 mt-0.5 truncate">
+                {lastPay ? `${lastPayDate ? lastPayDate + ' · ' : ''}${formatMoneyAr(lastPay.amount || lastPay.monto || lastPay.total || 0)}` : '—'}
+              </p>
             </div>
-          )}
-
-          {/* ACCIONES */}
-          <div className="space-y-2">
-            {/* Primary */}
-            <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => handleAction(onOpenScheduleClassModal)}
-                className="flex items-center justify-center gap-2 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm transition shadow-md shadow-blue-100">
-                <IconPlusCircle /> Programar
-              </button>
-              <button
-                onClick={() => handleAction(onOpenMarkPaymentModal)}
-                disabled={!localStudent.hasAnyUnpaidItems}
-                className={`flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition shadow-md
-                  ${localStudent.hasAnyUnpaidItems ? 'bg-teal-600 hover:bg-teal-700 text-white shadow-teal-100' : 'bg-gray-100 text-gray-300 cursor-default'}`}
-              >
-                <IconCreditCard /> Marcar Pago
-              </button>
+            <div className="bg-gray-50 rounded-xl px-2.5 py-2 min-w-0">
+              <p className="text-[10px] text-gray-400 font-semibold">Asistencia</p>
+              {recentClasses.length > 0 ? (
+                <div className="flex items-center gap-0.5 mt-1">
+                  {recentClasses.map((cls, i) => (
+                    <span key={i} title={`${cls.classDate} ${cls.startTime}`}
+                      className={`w-2 h-2 rounded-full ${isPresent(cls.attendanceStatus) ? 'bg-green-500' : isAbsent(cls.attendanceStatus) ? 'bg-red-400' : 'bg-gray-200'}`} />
+                  ))}
+                </div>
+              ) : <p className="text-xs font-bold text-gray-800 mt-0.5">—</p>}
             </div>
-
-            {/* Secondary grid */}
-            <div className="grid grid-cols-4 gap-1.5">
-              <SecBtn icon={<IconRefresh/>}  label="Renovar"      onClick={() => handleAction(onOpenRenewSubscriptionModal, false)} iconColor="text-green-600" />
-              <SecBtn icon={<IconCalendar/>} label="Cambiar horario" onClick={() => handleAction(onOpenRescheduleClassModal)} iconColor="text-orange-500" />
-              <SecBtn icon={<IconMusic/>}    label="Repertorio"   onClick={() => setShowRepertoire(true)} iconColor="text-purple-600" />
-              <SecBtn icon={<IconReceipt/>}  label="Comprobantes" onClick={() => setShowReceipts(true)}  iconColor="text-slate-600" />
-            </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              <SecBtn icon={<IconAward/>}   label="Certificado" onClick={() => handleAction(onGenerateCertificate, false)} iconColor="text-indigo-600" />
-              <SecBtn icon={<IconArchive/>} label="Archivar"    onClick={() => handleAction(onArchiveStudentRequest)}       iconColor="text-gray-500" />
-              <UnpaidClassDeleteButton db={db} appId={appId} student={localStudent}
-                renderTrigger={({ onClick }) => (
-                  <SecBtn icon={<IconTrash/>} label="Elim. Clase" onClick={onClick} iconColor="text-red-500" danger />
-                )}
-              />
-              <SecBtn icon={<IconTrash/>} label="Elim. Alumno" onClick={() => handleAction(onDeleteStudentRequest)} iconColor="text-red-500" danger />
-            </div>
-            {hasDebt && (
-              <button
-                onClick={() => setShowDeleteDebt(true)}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 text-sm font-bold transition">
-                <IconTrash /> Eliminar deuda pendiente
-              </button>
-            )}
           </div>
 
-          {/* ÚLTIMOS PAGOS */}
-          {recentPayments.length > 0 && (
-            <div>
-              <p className={labelCls}>Últimos pagos</p>
-              <div className="space-y-1.5">
-                {recentPayments.map(p => {
-                  let dateLabel = '—';
-                  try {
-                    if (p.periodStartDate) {
-                      dateLabel = new Date(p.periodStartDate + 'T12:00:00').toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-                    } else if ((p.paidAt || p.paymentDate || p.createdAt)?.seconds) {
-                      dateLabel = new Date((p.paidAt || p.paymentDate || p.createdAt).seconds * 1000).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
-                    }
-                  } catch {}
-                  return (
-                    <div key={p.id} className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-xl border border-gray-100">
-                      <div>
-                        <p className="font-semibold text-gray-800 text-xs capitalize">{dateLabel}</p>
-                        <p className="text-[10px] text-gray-400">{p.paymentMethod === 'monthly_package_payment' ? 'Abono mensual' : p.paymentMethod === 'abono_flexible' ? 'Abono flexible' : 'Clase suelta'}</p>
-                      </div>
-                      <span className="font-bold text-emerald-700 text-sm">{formatMoneyAr(p.amount || p.monto || p.total || 0)}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          {/* ACCIONES PRINCIPALES */}
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              onClick={() => handleAction(onOpenMarkPaymentModal)}
+              disabled={!localStudent.hasAnyUnpaidItems}
+              title={localStudent.hasAnyUnpaidItems ? 'Marcar un pago' : 'No tiene nada pendiente de cobro'}
+              className={`flex flex-col items-center justify-center gap-1 py-3 rounded-xl font-bold text-xs transition
+                ${localStudent.hasAnyUnpaidItems ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-100' : 'bg-gray-100 text-gray-300 cursor-default'}`}>
+              <IconCreditCard /> Marcar pago
+            </button>
+            <button onClick={() => handleAction(onOpenRenewSubscriptionModal, false)}
+              className="flex flex-col items-center justify-center gap-1 py-3 rounded-xl font-bold text-xs bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 transition">
+              <span className="text-green-600"><IconRefresh /></span> Renovar
+            </button>
+            <button onClick={() => handleAction(onOpenScheduleClassModal)}
+              className="flex flex-col items-center justify-center gap-1 py-3 rounded-xl font-bold text-xs bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 transition">
+              <span className="text-blue-600"><IconPlusCircle /></span> Programar
+            </button>
+          </div>
 
-          {/* ABONOS FLEXIBLES ACTIVOS */}
+          {/* ACCIONES SECUNDARIAS */}
+          <div className="grid grid-cols-4 gap-1.5">
+            <SecBtn icon={<IconCalendar/>} label="Cambiar horario" onClick={() => handleAction(onOpenRescheduleClassModal)} iconColor="text-orange-500" />
+            <SecBtn icon={<IconMusic/>}    label="Repertorio"   onClick={() => setShowRepertoire(true)} iconColor="text-purple-600" />
+            <SecBtn icon={<IconReceipt/>}  label="Comprobantes" onClick={() => setShowReceipts(true)}  iconColor="text-slate-600" />
+            <SecBtn icon={<IconAward/>}    label="Certificado" onClick={() => handleAction(onGenerateCertificate, false)} iconColor="text-indigo-600" />
+          </div>
+
+          {/* PESTAÑAS */}
+          <div>
+            <div className="flex border-b border-gray-100">
+              {tabBtn('pagos', 'Pagos', pendingFlex)}
+              {tabBtn('clases', 'Clases')}
+              {tabBtn('datos', 'Datos')}
+              {tabBtn('aumentos', 'Aumentos')}
+            </div>
+
+            <div className="pt-3 space-y-4">
+              {fichaTab === 'pagos' && (<>
+                {recentPayments.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {recentPayments.map(p => {
+                      let dateLabel = '—';
+                      try {
+                        if (p.periodStartDate) {
+                          dateLabel = new Date(p.periodStartDate + 'T12:00:00').toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+                        } else if ((p.paidAt || p.paymentDate || p.createdAt)?.seconds) {
+                          dateLabel = new Date((p.paidAt || p.paymentDate || p.createdAt).seconds * 1000).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
+                        }
+                      } catch {}
+                      const paid = p.isPaidForPackage !== false;
+                      return (
+                        <div key={p.id} className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-xl border border-gray-100">
+                          <div>
+                            <p className="font-semibold text-gray-800 text-xs capitalize">{dateLabel}</p>
+                            <p className="text-[10px] text-gray-400">{p.paymentMethod === 'monthly_package_payment' ? 'Abono mensual' : p.paymentMethod === 'abono_flexible' ? 'Abono flexible' : 'Clase suelta'}</p>
+                          </div>
+                          <span className={`font-bold text-sm ${paid ? 'text-emerald-700' : 'text-rose-600'}`}>
+                            {paid ? '' : 'Pendiente · '}{formatMoneyAr(p.amount || p.monto || p.total || 0)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : <p className="text-xs text-gray-400 text-center py-3">Todavía no tiene pagos registrados.</p>}
+            {/* ABONOS FLEXIBLES ACTIVOS */}
           {flexCredits.length > 0 && (
             <div>
               <p className={labelCls}>🎫 Abonos Flexibles</p>
@@ -1042,29 +1039,43 @@ export const StudentDetailsModal = ({
             </div>
           )}
 
-          {/* NOTAS DEL DOCENTE */}
-          {localStudent.notes && (
-            <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl">
-              <p className="text-[10px] font-bold text-amber-600 uppercase tracking-wider mb-1">Notas</p>
-              <p className="text-sm text-amber-900 leading-relaxed">{localStudent.notes}</p>
-            </div>
-          )}
+              </>)}
 
-          {/* HISTORIAL DE NOTAS DE CLASE */}
-          <ClassNotesHistory db={db} appId={appId} studentId={localStudent.id} />
+              {fichaTab === 'clases' && (<>
+                {recentClasses.length > 0 ? (
+                  <div>
+                    <p className={labelCls}>Últimas {recentClasses.length} clases</p>
+                    <div className="space-y-1">
+                      {[...recentClasses].reverse().map((cls, i) => {
+                        const pr = isPresent(cls.attendanceStatus), ab = isAbsent(cls.attendanceStatus);
+                        return (
+                          <div key={i} className="flex items-center justify-between px-3 py-1.5 bg-gray-50 rounded-lg text-xs">
+                            <span className="text-gray-700">{formatDateToDDMMYYYY(new Date(cls.classDate + 'T12:00:00'))} · {cls.startTime}</span>
+                            <span className={`font-bold ${pr ? 'text-green-600' : ab ? 'text-red-500' : 'text-gray-400'}`}>{pr ? 'Presente' : ab ? 'Ausente' : 'Sin marcar'}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : <p className="text-xs text-gray-400 text-center py-3">Sin clases anteriores.</p>}
+                <ClassNotesHistory db={db} appId={appId} studentId={localStudent.id} />
+              </>)}
 
-          {/* HISTORIAL DE AUMENTOS DE CUOTA */}
-          <PriceIncreaseHistory db={db} appId={appId} studentId={localStudent.id} defaultClassType={localStudent.defaultClassType} showMessage={showMessage} />
-
-          {/* INFO SECUNDARIA */}
-          <div className="text-xs text-gray-400 space-y-0.5 pt-1 border-t border-gray-100">
-            <p>DNI: {localStudent.dni || '—'}</p>
-            {localStudent.email && <p>Email: {localStudent.email}</p>}
-            {localStudent.birthDate && (
-              <p>Nacimiento: {new Date(localStudent.birthDate + 'T12:00:00').toLocaleDateString('es-AR')}</p>
-            )}
-          </div>
-
+              {fichaTab === 'datos' && (<>
+                {localStudent.notes && (
+                  <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl">
+                    <p className="text-[10px] font-bold text-amber-600 uppercase tracking-wider mb-1">Notas</p>
+                    <p className="text-sm text-amber-900 leading-relaxed">{localStudent.notes}</p>
+                  </div>
+                )}
+                <div className="text-xs text-gray-600 space-y-1">
+                  <p><span className="text-gray-400">DNI:</span> {localStudent.dni || '—'}</p>
+                  <p><span className="text-gray-400">WhatsApp:</span> {waNumberRaw || '—'}</p>
+                  {localStudent.email && <p><span className="text-gray-400">Email:</span> {localStudent.email}</p>}
+                  {localStudent.birthDate && (
+                    <p><span className="text-gray-400">Nacimiento:</span> {new Date(localStudent.birthDate + 'T12:00:00').toLocaleDateString('es-AR')}</p>
+                  )}
+                </div>
           {/* PIN del portal */}
           <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl border border-gray-100">
             <div>
@@ -1108,6 +1119,42 @@ export const StudentDetailsModal = ({
                 peer-checked:after:translate-x-4 peer-checked:after:border-white" />
             </div>
           </label>
+
+              </>)}
+
+              {fichaTab === 'aumentos' && (
+                <PriceIncreaseHistory db={db} appId={appId} studentId={localStudent.id} defaultClassType={localStudent.defaultClassType} showMessage={showMessage} />
+              )}
+            </div>
+          </div>
+
+          {/* ARCHIVAR O BORRAR — cerrado por defecto */}
+          <div className="border border-red-100 rounded-xl overflow-hidden">
+            <button type="button" onClick={() => setShowDangerZone(v => !v)}
+              className="w-full flex items-center justify-between px-3 py-2.5 text-xs font-bold text-red-600 hover:bg-red-50 transition">
+              <span>Archivar o borrar</span>
+              <span className={`transition-transform ${showDangerZone ? 'rotate-180' : ''}`}>▾</span>
+            </button>
+            {showDangerZone && (
+              <div className="p-2 pt-0 space-y-1.5">
+                <div className="grid grid-cols-3 gap-1.5">
+                  <SecBtn icon={<IconArchive/>} label="Archivar" onClick={() => handleAction(onArchiveStudentRequest)} iconColor="text-gray-500" />
+                  <UnpaidClassDeleteButton db={db} appId={appId} student={localStudent}
+                    renderTrigger={({ onClick }) => (
+                      <SecBtn icon={<IconTrash/>} label="Elim. clase" onClick={onClick} iconColor="text-red-500" danger />
+                    )}
+                  />
+                  <SecBtn icon={<IconTrash/>} label="Elim. alumno" onClick={() => handleAction(onDeleteStudentRequest)} iconColor="text-red-500" danger />
+                </div>
+                {hasDebt && (
+                  <button onClick={() => setShowDeleteDebt(true)}
+                    className="w-full flex items-center justify-center gap-2 py-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold transition">
+                    <IconTrash /> Eliminar deuda pendiente
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
 
         </div>
       </div>
