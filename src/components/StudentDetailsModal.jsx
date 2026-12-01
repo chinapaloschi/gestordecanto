@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection as fsCollection, doc, getDoc, getDocs, addDoc, deleteDoc, updateDoc, setDoc, deleteField, increment, query, where, orderBy, limit, serverTimestamp } from 'firebase/firestore';
+import { collection as fsCollection, doc, getDoc, getDocs, addDoc, deleteDoc, updateDoc, setDoc, deleteField, increment, query, where, orderBy, limit, limitToLast, serverTimestamp } from 'firebase/firestore';
 import { Modal } from './Modal.jsx';
 import { formatMoneyAr, parseMoneyAr } from '../utils/money.js';
 import { isValidArgWhatsappNumber, buildWhatsappLink } from '../utils/whatsapp.js';
@@ -522,18 +522,30 @@ export const StudentDetailsModal = ({
     });
 
     // Últimas 8 clases (asistencias dots)
+    // Orden ascendente + limitToLast: usa el índice que ya existe
+    // (studentId, classDate ASC). En descendente pedía otro índice que no
+    // existía y fallaba siempre.
     getDocs(query(
       fsCollection(db, `artifacts/${appId}/scheduledClasses`),
       where('studentId', '==', sid), where('classDate', '<', today),
-      orderBy('classDate', 'desc'), limit(8)
-    )).then(s => setRecentClasses(s.docs.map(d => d.data()).reverse())).catch(e => console.error('Error cargando últimas clases:', e));
+      orderBy('classDate'), limitToLast(8)
+    )).then(s => setRecentClasses(s.docs.map(d => d.data()))).catch(e => console.error('Error cargando últimas clases:', e));
 
-    // Últimos 3 pagos — necesita el índice compuesto payments(studentId, createdAt)
+    // Últimos 3 pagos. Antes ordenaba por createdAt, un campo que los pagos no
+    // tienen (y pedía un índice descendente inexistente): fallaba siempre.
+    // Se traen los pagos del alumno y se ordenan acá por período / fecha.
+    const payKey = (p) => {
+      const ts = (v) => v?.toDate ? v.toDate().getTime() : (typeof v?.seconds === 'number' ? v.seconds * 1000 : 0);
+      return String(p.periodStartDate || '') + '|' + String(ts(p.paidAt) || ts(p.recordedAt) || ts(p.paymentDate)).padStart(15, '0');
+    };
     getDocs(query(
       fsCollection(db, `artifacts/${appId}/payments`),
-      where('studentId', '==', sid),
-      orderBy('createdAt', 'desc'), limit(3)
-    )).then(s => setRecentPayments(s.docs.map(d => ({ id: d.id, ...d.data() })))).catch(e => {
+      where('studentId', '==', sid)
+    )).then(s => setRecentPayments(
+      s.docs.map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => payKey(b).localeCompare(payKey(a)))
+        .slice(0, 3)
+    )).catch(e => {
       console.error('Error cargando últimos pagos:', e);
       showMessage?.('No se pudieron cargar los últimos pagos de este alumno.', 'error');
     });
@@ -917,8 +929,8 @@ export const StudentDetailsModal = ({
                   try {
                     if (p.periodStartDate) {
                       dateLabel = new Date(p.periodStartDate + 'T12:00:00').toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-                    } else if (p.createdAt?.seconds) {
-                      dateLabel = new Date(p.createdAt.seconds * 1000).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
+                    } else if ((p.paidAt || p.paymentDate || p.createdAt)?.seconds) {
+                      dateLabel = new Date((p.paidAt || p.paymentDate || p.createdAt).seconds * 1000).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
                     }
                   } catch {}
                   return (
