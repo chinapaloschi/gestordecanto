@@ -81,6 +81,17 @@ export const SettingsModal = ({ isOpen, onClose, db, appId, showMessage }) => {
             </Row>
           </div>
 
+          <div className="mt-4 p-4 bg-white rounded-2xl border border-gray-200">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Portal de alumnos</p>
+            <Row title="Diseño nuevo" help={Number(draft.portalV2) === 1 ? "Los alumnos ven el diseño nuevo (próxima clase arriba, pestañas abajo)." : "Los alumnos ven el diseño actual. Podés probar el nuevo en 'Ver como alumno'."}>
+              <button type="button" onClick={() => setDraft(d => ({ ...d, portalV2: Number(d.portalV2) === 1 ? 0 : 1 }))}
+                aria-pressed={Number(draft.portalV2) === 1}
+                className={`relative w-12 h-7 rounded-full transition ${Number(draft.portalV2) === 1 ? 'bg-rose-600' : 'bg-gray-300'}`}>
+                <span className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all ${Number(draft.portalV2) === 1 ? 'left-[22px]' : 'left-0.5'}`} />
+              </button>
+            </Row>
+          </div>
+
           <button type="button" onClick={() => setShowPricing(true)}
             className="mt-4 w-full flex items-center justify-between px-4 py-3 rounded-2xl border border-gray-200 bg-white hover:bg-rose-50 transition">
             <span className="text-left">

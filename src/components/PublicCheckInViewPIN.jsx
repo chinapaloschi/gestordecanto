@@ -323,7 +323,11 @@ const [showAttendanceOptions, setShowAttendanceOptions] = useState(false);
 
   const [appId, setLocalAppId] = React.useState(forcedAppId || null);
   // Reglas de cobro (recargo, matrícula) configuradas en el panel.
-  useBusinessRules(db, appId);
+  const portalRules = useBusinessRules(db, appId);
+  // Diseño nuevo del portal: lo activa Sandra en Configuración (portalV2).
+  // En "Ver como alumno" se puede alternar para probarlo antes de activarlo.
+  const [previewNewLook, setPreviewNewLook] = React.useState(true);
+  const newLook = forcedStudent ? previewNewLook : portalRules?.portalV2 === 1;
 
 React.useEffect(() => {
 
@@ -1551,6 +1555,8 @@ const renderCalendarGrid = () => {
         <div className="bg-amber-400 text-amber-950 px-4 py-2 flex items-center gap-3 text-xs font-bold sticky top-0 z-[60]"
           style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}>
           <span className="flex-1">👁️ Vista previa — viendo como {student.name || student.fullName}</span>
+          <button onClick={() => setPreviewNewLook(v => !v)}
+            className="bg-white/60 text-amber-950 px-2.5 py-1 rounded-lg hover:bg-white transition">{previewNewLook ? 'Diseño nuevo ✓' : 'Diseño actual'}</button>
           <button onClick={() => onExitPreview && onExitPreview()}
             className="bg-amber-950 text-white px-3 py-1 rounded-lg hover:bg-amber-900 transition">Salir</button>
         </div>
@@ -1571,8 +1577,26 @@ const renderCalendarGrid = () => {
       )}
 
       {student && student.photoURL && (
-        <div className="min-h-screen bg-gray-50 font-body text-gray-900 flex flex-col">
+        <div className={`min-h-screen ${newLook ? 'bg-[#faf7f5]' : 'bg-gray-50'} font-body text-gray-900 flex flex-col`}>
 
+          {newLook && (
+            <div className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-gray-100 px-4 pb-2.5 flex items-center gap-3"
+              style={{ paddingTop: 'max(0.75rem, calc(env(safe-area-inset-top) + 0.5rem))' }}>
+              <ProfilePictureUploader db={db} appId={appId} student={student} setStudent={setStudent} size="sm" ringClassName="!h-10 !w-10 border border-rose-100" />
+              <div className="flex-1 min-w-0">
+                <p className="text-[15px] font-semibold text-gray-900 truncate leading-tight">Hola, {(student.name || '').split(' ')[0]}</p>
+                <p className="text-xs text-gray-400 capitalize">{hoyStr}</p>
+              </div>
+              {hasPaidThisMonth
+                ? <span className="text-[11px] font-semibold text-green-800 bg-green-100 px-2.5 py-1 rounded-full whitespace-nowrap">Al día</span>
+                : publicTotalToday > 0
+                  ? <button onClick={() => setActiveTab('pagos')} className="text-[11px] font-semibold text-rose-800 bg-rose-100 px-2.5 py-1 rounded-full whitespace-nowrap">Cuota pendiente</button>
+                  : null}
+              <UpdateButton className="!bg-gray-50 !border-gray-200 !text-gray-400 flex-shrink-0" />
+            </div>
+          )}
+
+          {!newLook && (<>
           {/* Header */}
           <div className="bg-gradient-to-r from-rose-700 to-pink-600 px-4 pb-3 flex-shrink-0"
             style={{ paddingTop: 'max(3rem, calc(env(safe-area-inset-top) + 0.75rem))' }}>
@@ -1622,9 +1646,11 @@ const renderCalendarGrid = () => {
             ))}
           </div>
 
+          </>)}
+
           {/* Contenido scrollable */}
           <div className="flex-1 overflow-y-auto">
-            <div className="max-w-md mx-auto px-4 py-3 space-y-3">
+            <div className={`max-w-md mx-auto px-4 py-3 space-y-3 ${newLook ? 'pb-28' : ''}`}>
 
           {!isOnline && (
             <div className="bg-gray-100 border border-gray-200 rounded-xl p-3 flex items-center gap-2.5">
@@ -1638,9 +1664,11 @@ const renderCalendarGrid = () => {
 
           {paymentsLoadError && (
             <div className="bg-red-50 border border-red-300 rounded-xl p-3">
-              <p className="text-xs font-bold text-red-800">No se pudieron cargar tus pagos</p>
-              <p className="text-[11px] text-red-600 mt-0.5 font-mono break-all">{paymentsLoadError}</p>
-              <p className="text-[10px] text-red-500 mt-1">Mostrale este mensaje a Sandra/Javier.</p>
+              <p className="text-xs font-bold text-red-800">No pudimos cargar tus pagos</p>
+              <p className="text-[11px] text-red-600 mt-0.5">Deslizá hacia abajo para actualizar. Si sigue igual, avisale a Sandra.</p>
+              <details className="mt-1"><summary className="text-[10px] text-red-400 cursor-pointer">Detalle técnico</summary>
+                <p className="text-[10px] text-red-500 mt-0.5 font-mono break-all">{paymentsLoadError}</p>
+              </details>
             </div>
           )}
 
@@ -1668,7 +1696,16 @@ const renderCalendarGrid = () => {
             // huso horario del dispositivo -- si el celular tiene otro huso
             // configurado, "próxima clase" podía calcularse mal aunque el
             // reloj en sí estuviera bien.
-            const next = allClasses
+            // Incluye el mes siguiente: a fin de mes la próxima clase ya es del
+            // mes que viene (antes desaparecía los últimos días del mes).
+            const nextPool = [
+              ...allClasses,
+              ...(nextMonthClasses || []).filter(c => c.status !== 'cancelled').map(c => ({
+                id: c.id, date: c.classDate, time: c.startTime || '--:--',
+                status: c.attendanceStatus || 'pending', realType: c.studentType || c.classType || 'individual',
+              })),
+            ];
+            const next = nextPool
               .map(c => { try { return { ...c, __dt: new Date(`${c.date}T${c.time || '00:00'}:00-03:00`) }; } catch { return null; } })
               .filter(Boolean).filter(c => c.__dt > now && !isPresent(c.status) && !isAbsent(c.status))
               .sort((a, b) => a.__dt - b.__dt)[0];
@@ -1702,7 +1739,38 @@ const renderCalendarGrid = () => {
               .sort((a, b) => a.__dt - b.__dt)
               .map(c => isPresent(c.status) ? 1 : isAbsent(c.status) ? 0.32 : 0.14);
 
+            const typeEs = (t) => { const x = String(t || '').toLowerCase(); return x.startsWith('harm') || x.startsWith('armon') ? 'Armonía' : (x === 'choir' || x.startsWith('cor')) ? 'Coral' : (x === 'group' || x.startsWith('grup')) ? 'Grupal' : 'Individual'; };
+            const heroDays = next ? daysBetweenKeys(todayKey, next.date) : null;
+            const heroCanMark = next && heroDays >= 0 && heroDays <= ATTENDANCE_WINDOW_DAYS;
+            const heroDone = next && (frozenIds || []).includes(next.id);
+            const heroWhen = !next ? '' : isToday ? 'Hoy' : isTomorrow ? 'Mañana' : capitalize(next.__dt.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric' }));
+
             return <div className="space-y-3">
+
+              {/* Diseño nuevo: tu próxima clase primero, con Voy / No puedo */}
+              {newLook && showNext && (
+                <div className="rounded-3xl bg-[#993556] text-white p-5">
+                  <p className="text-[11px] uppercase tracking-[0.12em] text-white/70 font-semibold">Tu próxima clase</p>
+                  <p className="text-2xl font-semibold mt-1">{heroWhen} · {next.time}</p>
+                  <p className="text-sm text-white/80 mt-0.5 capitalize">{ds} · {typeEs(next.realType)}</p>
+                  {heroDone ? (
+                    <p className="mt-4 text-sm bg-white/15 rounded-xl px-3 py-2.5">Listo, Sandra ya sabe tu respuesta. ¡Gracias!</p>
+                  ) : heroCanMark ? (
+                    <div className="flex gap-2 mt-4">
+                      <button disabled={saving} onClick={() => markAttendance(next.id, 'presente')}
+                        className="flex-1 py-3 rounded-2xl bg-white text-[#72243E] font-semibold text-sm active:scale-[0.98] transition disabled:opacity-60">
+                        {pendingAttendanceAction === 'presente' ? 'Enviando…' : 'Voy'}
+                      </button>
+                      <button disabled={saving} onClick={() => markAttendance(next.id, 'ausente')}
+                        className="flex-1 py-3 rounded-2xl bg-white/15 text-white font-semibold text-sm active:scale-[0.98] transition disabled:opacity-60">
+                        {pendingAttendanceAction === 'ausente' ? 'Enviando…' : 'No puedo'}
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="mt-3 text-xs text-white/70">Vas a poder confirmar si venís desde una semana antes.</p>
+                  )}
+                </div>
+              )}
 
               {/* Banner pago */}
               {showPaid && (
@@ -1804,7 +1872,7 @@ const renderCalendarGrid = () => {
               <ConfirmedEventsSection db={db} appId={appId} student={student} />
 
               {/* Próxima clase — boleta de función */}
-              {showNext && (
+              {showNext && !newLook && (
                 <div className="relative rounded-2xl border border-gray-100 shadow-md bg-white">
                   <div className={`rounded-t-2xl px-5 pt-4 pb-5 ${isToday ? 'bg-gradient-to-r from-rose-700 to-pink-600' : 'bg-white'}`}>
                     <div className="flex items-center justify-between">
@@ -1969,12 +2037,20 @@ const renderCalendarGrid = () => {
             <div className="bg-white rounded-xl border border-gray-100 p-4">
               <PublicMessages db={db} appId={appId} student={student} />
             </div>
+            {newLook && (
+              <a href="https://wa.me/5492216141254" target="_blank" rel="noopener noreferrer"
+                className="flex items-center gap-3 bg-white rounded-2xl border border-gray-100 px-4 py-3.5">
+                <span className="w-9 h-9 rounded-full bg-green-50 text-green-700 flex items-center justify-center text-lg">💬</span>
+                <span className="flex-1 text-sm font-semibold text-gray-800">Escribirle a Sandra por WhatsApp</span>
+                <span className="text-gray-300">›</span>
+              </a>
+            )}
             <SocialMediaLinks />
           </div>}{/* FIN MENSAJES */}
 
           {/* ════════ TAB: HERRAMIENTAS ════════ */}
           {activeTab === 'herramientas' && <div className="space-y-2">
-            <StudentTools db={db} appId={appId} student={student} />
+            <StudentTools db={db} appId={appId} student={student} grid={newLook} />
           </div>}{/* FIN HERRAMIENTAS */}
 
           {/* ════════ TAB: CLASES ════════ */}
@@ -2143,6 +2219,29 @@ const renderCalendarGrid = () => {
 
             </div>{/* closes max-w-md */}
           </div>{/* closes overflow-y-auto */}
+
+          {newLook && (
+            <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-100"
+              style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
+              <div className="max-w-md mx-auto flex">
+                {[
+                  { id: 'inicio', label: 'Inicio', d: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
+                  { id: 'clases', label: 'Clases', d: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
+                  { id: 'pagos', label: 'Pagos', d: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
+                  { id: 'herramientas', label: 'Útiles', d: 'M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z' },
+                  { id: 'mensajes', label: 'Mensajes', d: 'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z' },
+                ].map(tab => (
+                  <button key={tab.id} onClick={() => { setActiveTab(tab.id); try { window.scrollTo({ top: 0 }); } catch {} }}
+                    className={`flex-1 flex flex-col items-center gap-1 pt-2 pb-1 transition-colors ${activeTab === tab.id ? 'text-[#993556]' : 'text-gray-400'}`}>
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={activeTab === tab.id ? 2.2 : 1.7} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d={tab.d} />
+                    </svg>
+                    <span className="text-[11px] font-semibold leading-none">{tab.label}</span>
+                  </button>
+                ))}
+              </div>
+            </nav>
+          )}
         </div>
       )}
 

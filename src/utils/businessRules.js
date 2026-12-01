@@ -18,6 +18,7 @@ export const DEFAULT_BUSINESS_RULES = Object.freeze({
   matriculaPercent: 50,     // % de la cuota que se cobra como matrícula
   matriculaMonth: 12,       // mes (1-12) cuya renovación incluye matrícula; 0 = manual (nunca se suma sola)
   renewalWindowDays: 45,    // días hacia atrás para considerar un abono activo
+  portalV2: 0,              // 1 = los alumnos ven el diseño nuevo del portal
 });
 
 const LIMITS = {
@@ -26,6 +27,7 @@ const LIMITS = {
   matriculaPercent: [0, 200],
   matriculaMonth: [0, 12],
   renewalWindowDays: [7, 365],
+  portalV2: [0, 1],
 };
 
 export function sanitizeBusinessRules(raw) {

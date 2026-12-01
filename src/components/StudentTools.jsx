@@ -2079,7 +2079,68 @@ function ToolSectionLabel({ children }) {
   return <p className="font-ticket text-[10px] font-semibold text-gray-400 uppercase tracking-[0.15em] px-1 pt-2 first:pt-0">{children}</p>;
 }
 
-export function StudentTools({ db, appId, student }) {
+const TOOL_DEFS = [
+  { section: 'Afinación y oído', id: 'tuner', icon: '🎵', short: 'Afinador', title: 'Afinador en tiempo real', render: () => <ChromaticTuner /> },
+  { section: 'Afinación y oído', id: 'pitch', icon: '🎯', short: 'Afinación', title: 'Juego de afinación', render: () => <PitchMatching /> },
+  { section: 'Afinación y oído', id: 'ear', icon: '👂', short: 'Oído', title: 'Entrenamiento de oído', render: () => <EarTraining /> },
+  { section: 'Afinación y oído', id: 'solfege', icon: '🎶', short: 'Solfeo', title: 'Lector de notas (solfeo)', render: () => <SolfegeReader /> },
+  { section: 'Afinación y oído', id: 'range', icon: '🎼', short: 'Rango vocal', title: 'Detector de rango vocal', render: (p) => <VocalRangeDetector {...p} /> },
+  { section: 'Afinación y oído', id: 'vibrato', icon: '〰️', short: 'Vibrato', title: 'Analizador de vibrato', render: () => <VibratoAnalyzer /> },
+  { section: 'Práctica y calentamiento', id: 'metro', icon: '🥁', short: 'Metrónomo', title: 'Metrónomo', render: () => <Metronome /> },
+  { section: 'Práctica y calentamiento', id: 'piano', icon: '🎹', short: 'Piano', title: 'Piano virtual', render: () => <VirtualPiano /> },
+  { section: 'Práctica y calentamiento', id: 'warmup', icon: '🔥', short: 'Calentar', title: 'Ejercicios de calentamiento', render: () => <WarmupExercises /> },
+  { section: 'Práctica y calentamiento', id: 'breath', icon: '🫁', short: 'Respirar', title: 'Respiración guiada', render: () => <BreathingGuide /> },
+  { section: 'Práctica y calentamiento', id: 'timer', icon: '⏱️', short: 'Práctica', title: 'Contador de práctica', render: (p) => <PracticeTimer {...p} /> },
+  { section: 'Grabación y seguimiento', id: 'vu', icon: '📊', short: 'Nivel de voz', title: 'Nivel de voz (VU Meter)', render: () => <VUMeter /> },
+  { section: 'Grabación y seguimiento', id: 'rec', icon: '🎙️', short: 'Grabar', title: 'Grabador de voz', render: (p) => <VoiceRecorder {...p} /> },
+  { section: 'Grabación y seguimiento', id: 'compare', icon: '🆚', short: 'Antes/después', title: 'Comparador antes/después', render: () => <BeforeAfterComparator /> },
+];
+
+// Diseño nuevo del portal: grilla de íconos; al tocar uno se abre solo esa
+// herramienta (una a la vez, así nunca hay dos usando el micrófono).
+function StudentToolsGrid({ db, appId, student }) {
+  const [openId, setOpenId] = useState(null);
+  const tool = TOOL_DEFS.find(t => t.id === openId);
+  if (tool) {
+    return (
+      <div className="space-y-3">
+        <button onClick={() => setOpenId(null)} className="flex items-center gap-1.5 text-sm font-semibold text-[#993556]">
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M15 19l-7-7 7-7"/></svg>
+          Útiles
+        </button>
+        <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+          <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100">
+            <span className="w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center text-base">{tool.icon}</span>
+            <span className="font-semibold text-gray-900 text-sm">{tool.title}</span>
+          </div>
+          <div className="p-4">{tool.render({ db, appId, student })}</div>
+        </div>
+      </div>
+    );
+  }
+  const sections = [...new Set(TOOL_DEFS.map(t => t.section))];
+  return (
+    <div className="space-y-4">
+      {sections.map(sec => (
+        <div key={sec}>
+          <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2 px-1">{sec}</p>
+          <div className="grid grid-cols-3 gap-2">
+            {TOOL_DEFS.filter(t => t.section === sec).map(t => (
+              <button key={t.id} onClick={() => { setOpenId(t.id); try { window.scrollTo({ top: 0 }); } catch {} }}
+                className="bg-white border border-gray-100 rounded-2xl py-3.5 px-2 flex flex-col items-center gap-1.5 active:scale-[0.97] transition">
+                <span className="text-2xl leading-none">{t.icon}</span>
+                <span className="text-xs font-medium text-gray-700 text-center leading-tight">{t.short}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function StudentTools({ db, appId, student, grid = false }) {
+  if (grid) return <StudentToolsGrid db={db} appId={appId} student={student} />;
   return (
     <div className="space-y-2">
       <ToolSectionLabel>Afinación y oído</ToolSectionLabel>
