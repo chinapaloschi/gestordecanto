@@ -42,6 +42,7 @@ import { CertificateModal, CertificateGeneratorModal } from './CertificateModals
 import { RenewSubscriptionModal } from './RenewSubscriptionModal.jsx';
 import { SettingsModal } from './SettingsModal.jsx';
 import { RescheduleModal } from './RescheduleModal.jsx';
+import { PaymentsDiagnosticModal } from './PaymentsDiagnosticModal.jsx';
 import { openAdminPanel } from '../utils/adminEvents.js';
 
 import { EventModal } from './EventModal.jsx';
@@ -407,6 +408,7 @@ const [showAvailableSlotsModal, setShowAvailableSlotsModal] = useState(false);
 const [showTrialRequestsModal, setShowTrialRequestsModal] = useState(false);
 const [showExercisePacksModal, setShowExercisePacksModal] = useState(false);
 const [showSettingsModal, setShowSettingsModal] = useState(false);
+const [showPaymentsDiagnostic, setShowPaymentsDiagnostic] = useState(false);
 
 useEffect(() => {
 
@@ -674,6 +676,7 @@ const closeAddStudentForm = useCallback(() => {
             { label: 'Backup', action: () => setShowBackupRestoreModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd"/></svg> },
             { label: 'Optimizar fotos', action: () => setShowOptimizePhotosModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M14 8h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg> },
             { label: 'Configuración', action: () => setShowSettingsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg> },
+            { label: 'Diagnóstico de pagos', action: () => setShowPaymentsDiagnostic(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg> },
         ] },
     ];
 
@@ -2291,6 +2294,7 @@ size="full"
 {showExercisePacksModal && (
   <ExercisePacksManager db={db} appId={appId} onClose={() => setShowExercisePacksModal(false)} />
 )}
+<Modal isOpen={showPaymentsDiagnostic} onClose={() => setShowPaymentsDiagnostic(false)} size="md">{showPaymentsDiagnostic && <PaymentsDiagnosticModal db={db} appId={appId} />}</Modal>
 <SettingsModal isOpen={showSettingsModal} onClose={() => setShowSettingsModal(false)} db={db} appId={appId} showMessage={showMessage} />
 
               </div>{/* fin flex-1 min-w-0 */}

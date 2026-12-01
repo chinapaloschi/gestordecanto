@@ -1,0 +1,143 @@
+import React from 'react';
+import { collection as fsCollection, collectionGroup, getDocs } from 'firebase/firestore';
+import { ModalHeader } from './Modal.jsx';
+import { formatMoneyAr } from '../utils/money.js';
+import { getLocalToday } from '../utils/dateHelpers.js';
+
+// Diagnóstico de pagos — SOLO LECTURA. Paso previo a unificar los pagos:
+// cuenta cuántos hay en cada lugar (lista general vs. students/{id}/payments,
+// que hoy ya nadie escribe), con qué nombres de campo, y el total cobrado por
+// mes, para poder comparar antes y después de migrar.
+
+const AMOUNT_FIELDS = ['amount', 'monto', 'total', 'totalAmount', 'value', 'importe'];
+const DATE_FIELDS = ['paidAt', 'paymentDate', 'fechaPago', 'date', 'createdAt'];
+
+const toDate = (raw) => {
+  if (!raw) return null;
+  if (typeof raw?.toDate === 'function') return raw.toDate();
+  if (typeof raw === 'object' && typeof raw.seconds === 'number') return new Date(raw.seconds * 1000);
+  const d = new Date(raw);
+  return isNaN(d.getTime()) ? null : d;
+};
+const firstField = (data, fields) => fields.find(f => data[f] !== undefined && data[f] !== null && data[f] !== '');
+const monthOf = (d) => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : 'sin fecha';
+const inc = (obj, key, n = 1) => { obj[key] = (obj[key] || 0) + n; };
+
+function analyze(docs) {
+  const r = { total: docs.length, byAmountField: {}, byDateField: {}, byMethod: {}, byStatus: {}, noStudentId: 0, noAmount: 0, paidByMonth: {}, unpaidCount: 0, unpaidAmount: 0 };
+  for (const { data } of docs) {
+    const af = firstField(data, AMOUNT_FIELDS); inc(r.byAmountField, af || '(ninguno)');
+    const df = firstField(data, DATE_FIELDS); inc(r.byDateField, df || '(ninguno)');
+    inc(r.byMethod, data.paymentMethod || '(sin paymentMethod)');
+    const paid = data.isPaidForPackage === true || data.status === 'paid' || (data.isPaidForPackage === undefined && data.status === undefined);
+    inc(r.byStatus, data.isPaidForPackage === true ? 'pagado' : data.isPaidForPackage === false ? 'pendiente' : `otro (${data.status || 'sin estado'})`);
+    if (!data.studentId) r.noStudentId++;
+    const amount = af ? Number(data[af]) || 0 : 0;
+    if (!af) r.noAmount++;
+    if (paid) inc(r.paidByMonth, monthOf(toDate(data[df])), amount);
+    else { r.unpaidCount++; r.unpaidAmount += amount; }
+  }
+  return r;
+}
+
+export function PaymentsDiagnosticModal({ db, appId }) {
+  const [running, setRunning] = React.useState(false);
+  const [result, setResult] = React.useState(null);
+  const [error, setError] = React.useState('');
+
+  const run = async () => {
+    setRunning(true); setError(''); setResult(null);
+    try {
+      const topSnap = await getDocs(fsCollection(db, `artifacts/${appId}/payments`));
+      const top = topSnap.docs.map(d => ({ id: d.id, path: d.ref.path, data: d.data() }));
+      const groupSnap = await getDocs(collectionGroup(db, 'payments'));
+      const nested = groupSnap.docs
+        .filter(d => d.ref.path.startsWith(`artifacts/${appId}/students/`) && d.ref.path.split('/').length === 6)
+        .map(d => ({ id: d.id, path: d.ref.path, studentIdFromPath: d.ref.path.split('/')[3], data: d.data() }));
+
+      // ¿Cuántos pagos viejos parecen estar TAMBIÉN en la lista general?
+      // (mismo alumno, mismo día de pago y mismo monto)
+      const key = (studentId, data) => {
+        const af = firstField(data, AMOUNT_FIELDS); const df = firstField(data, DATE_FIELDS);
+        const d = toDate(data[df]);
+        return `${studentId}|${d ? getDayKey(d) : '?'}|${af ? Math.round(Number(data[af]) || 0) : '?'}`;
+      };
+      const topKeys = new Set(top.map(p => key(p.data.studentId, p.data)));
+      const nestedDup = nested.filter(p => topKeys.has(key(p.data.studentId || p.studentIdFromPath, p.data)));
+      const nestedOnly = nested.filter(p => !nestedDup.includes(p));
+
+      setResult({
+        generatedAt: new Date().toISOString(),
+        top: analyze(top), nested: analyze(nested),
+        nestedDuplicates: nestedDup.length, nestedOnly: nestedOnly.length,
+        nestedOnlyAnalysis: analyze(nestedOnly),
+        studentsWithNested: new Set(nested.map(p => p.studentIdFromPath)).size,
+        samples: { top: top.slice(0, 3), nestedOnly: nestedOnly.slice(0, 5) },
+      });
+    } catch (e) {
+      setError(e.message);
+    } finally { setRunning(false); }
+  };
+
+  const download = () => {
+    const json = JSON.stringify(result, (k, v) => (v && typeof v.toDate === 'function') ? v.toDate().toISOString() : v, 2);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.download = `diagnostico-pagos-${getLocalToday()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+
+  const Table = ({ title, obj, money }) => (
+    <div className="mt-3">
+      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{title}</p>
+      <div className="rounded-xl border border-gray-100 divide-y divide-gray-100 text-sm">
+        {Object.entries(obj).sort(([a], [b]) => String(b).localeCompare(String(a))).map(([k, v]) => (
+          <div key={k} className="flex justify-between px-3 py-1.5"><span className="text-gray-600">{k}</span><span className="font-semibold text-gray-900">{money ? formatMoneyAr(v) : v}</span></div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const Block = ({ title, a }) => (
+    <div className="p-4 rounded-2xl border border-gray-200 bg-white">
+      <p className="font-bold text-gray-900">{title}: {a.total} pagos</p>
+      <p className="text-xs text-gray-500 mt-0.5">Sin alumno: {a.noStudentId} · Sin monto: {a.noAmount} · Pendientes: {a.unpaidCount} ({formatMoneyAr(a.unpaidAmount)})</p>
+      <Table title="Campo usado para el monto" obj={a.byAmountField} />
+      <Table title="Campo usado para la fecha" obj={a.byDateField} />
+      <Table title="Tipo (paymentMethod)" obj={a.byMethod} />
+      <Table title="Cobrado por mes" obj={a.paidByMonth} money />
+    </div>
+  );
+
+  return (
+    <div className="p-4 sm:p-6">
+      <ModalHeader icon="🩺" title="Diagnóstico de pagos" subtitle="Solo lee: no cambia ningún dato." />
+      <div className="mt-5 space-y-4">
+        {!result && (
+          <button onClick={run} disabled={running}
+            className="w-full py-3 rounded-xl bg-rose-600 text-white font-bold text-sm disabled:opacity-50">
+            {running ? 'Leyendo todos los pagos…' : 'Analizar pagos'}
+          </button>
+        )}
+        {error && <p className="text-sm text-red-600">Error: {error}</p>}
+        {result && (
+          <>
+            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+              <p className="font-bold">Resumen</p>
+              <p>Lista general: <b>{result.top.total}</b> pagos.</p>
+              <p>Dentro de alumnos (formato viejo): <b>{result.nested.total}</b> pagos de {result.studentsWithNested} alumnos.</p>
+              <p>De esos, <b>{result.nestedDuplicates}</b> parecen repetidos en la lista general y <b>{result.nestedOnly}</b> están solo en el formato viejo.</p>
+            </div>
+            <button onClick={download} className="w-full py-3 rounded-xl bg-gray-900 text-white font-bold text-sm">Descargar informe (JSON)</button>
+            <Block title="Lista general" a={result.top} />
+            <Block title="Formato viejo — solo ahí" a={result.nestedOnlyAnalysis} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function getDayKey(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
