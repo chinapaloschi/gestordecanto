@@ -1693,17 +1693,17 @@ const renderCalendarGrid = () => {
         <div className={`min-h-screen ${newLook ? 'bg-[#faf7f5]' : 'bg-gray-50'} font-body text-gray-900 flex flex-col`}>
 
           {newLook && (
-            <div className="sticky top-0 z-40 bg-white border-b border-gray-100 px-4 pb-3 flex items-center gap-3"
-              style={{ paddingTop: 'max(0.75rem, calc(env(safe-area-inset-top) + 0.5rem))' }}>
-              <ProfilePictureUploader db={db} appId={appId} student={student} setStudent={setStudent} size="sm" ringClassName="!h-12 !w-12 border-2 border-rose-100" />
+            <div className="sticky top-0 z-40 bg-[#993556] text-white px-4 pb-3.5 flex items-center gap-3.5"
+              style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 22px)' }}>
+              <ProfilePictureUploader db={db} appId={appId} student={student} setStudent={setStudent} size="sm" ringClassName="!h-14 !w-14 border-[3px] border-white/90" />
               <div className="flex-1 min-w-0">
-                <p className="text-[17px] font-semibold text-gray-900 truncate leading-tight">Hola, {capitalize((student.name || '').trim().split(' ')[0])}</p>
-                <p className="text-xs text-gray-400 capitalize">{hoyStr}</p>
+                <p className="text-[20px] font-semibold leading-tight truncate">Hola, {capitalize((student.name || '').trim().split(' ')[0])}</p>
+                <p className="text-[13px] text-white/80 mt-0.5 truncate">{capitalize(new Date(todayKey + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', ''))}</p>
               </div>
               {hasPaidThisMonth
-                ? <span className="text-[11px] font-semibold text-green-800 bg-green-100 px-2.5 py-1 rounded-full whitespace-nowrap">Al día</span>
+                ? <span className="text-[11px] font-semibold text-white bg-white/20 px-2.5 py-1 rounded-full whitespace-nowrap flex-shrink-0">Al día</span>
                 : publicTotalToday > 0
-                  ? <button onClick={() => setActiveTab('pagos')} className="text-[11px] font-semibold text-rose-800 bg-rose-100 px-2.5 py-1 rounded-full whitespace-nowrap flex-shrink-0">A pagar</button>
+                  ? <button onClick={() => setActiveTab('pagos')} className="text-[11px] font-semibold text-[#72243E] bg-white px-2.5 py-1 rounded-full whitespace-nowrap flex-shrink-0">A pagar</button>
                   : null}
             </div>
           )}
