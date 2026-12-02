@@ -75,6 +75,13 @@ export const SettingsModal = ({ isOpen, onClose, db, appId, showMessage }) => {
 
           <div className="mt-4 p-4 bg-white rounded-2xl border border-gray-200">
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Renovación de abonos</p>
+            <Row title="Recordatorio automático de cuota" help={`A las 10 de la mañana del día ${Math.max(1, Number(draft.lateSurchargeDay || 9) - 2)}, mensaje y notificación solo a quien tiene la cuota del mes sin pagar y no mandó comprobante.`}>
+              <button type="button" onClick={() => setDraft(d => ({ ...d, autoPaymentReminder: Number(d.autoPaymentReminder) === 1 ? 0 : 1 }))}
+                aria-pressed={Number(draft.autoPaymentReminder) === 1}
+                className={`relative w-12 h-7 rounded-full transition ${Number(draft.autoPaymentReminder) === 1 ? 'bg-rose-600' : 'bg-gray-300'}`}>
+                <span className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all ${Number(draft.autoPaymentReminder) === 1 ? 'left-[22px]' : 'left-0.5'}`} />
+              </button>
+            </Row>
             <Row title="Días para considerar un abono activo" help="Al renovar, solo se ofrecen los horarios con clases en estos últimos días.">
               <input type="number" min="7" max="365" value={draft.renewalWindowDays} onChange={set('renewalWindowDays')} className={inputCls} />
               <span className="text-sm text-gray-500">días</span>

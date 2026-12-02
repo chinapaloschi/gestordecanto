@@ -20,6 +20,7 @@ export const DEFAULT_BUSINESS_RULES = Object.freeze({
   renewalWindowDays: 45,    // días hacia atrás para considerar un abono activo
   portalV2: 0,              // 1 = los alumnos ven el diseño nuevo del portal
   navidad: 1,               // 1 = logo con gorrito navideño (solo del 1/12 al 6/1)
+  autoPaymentReminder: 1,   // 1 = recordatorio automático de cuota 2 días antes del recargo
 });
 
 const LIMITS = {
@@ -30,6 +31,7 @@ const LIMITS = {
   renewalWindowDays: [7, 365],
   portalV2: [0, 1],
   navidad: [0, 1],
+  autoPaymentReminder: [0, 1],
 };
 
 export function sanitizeBusinessRules(raw) {

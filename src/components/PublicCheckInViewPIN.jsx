@@ -1825,7 +1825,9 @@ const renderCalendarGrid = () => {
             const totalMes = allClasses.length;
             const asistidas = allClasses.filter(c => isPresent(c.status)).length;
             const ausentes  = allClasses.filter(c => isAbsent(c.status)).length;
-            const pct = totalMes > 0 ? Math.round((asistidas / totalMes) * 100) : 0;
+            // Sobre las clases que ya pasaron (no las que faltan del mes).
+            const pasadasMes = allClasses.filter(c => c.date <= todayKey).length;
+            const pct = pasadasMes > 0 ? Math.round((asistidas / pasadasMes) * 100) : 0;
             // Comparación de fechas como texto (todayKey ya es la fecha de
             // Argentina) -- evita reconstruir un Date local que dependa del
             // huso del dispositivo solo para comparar días calendario.

@@ -3,6 +3,7 @@ import { collection as fsCollection, collectionGroup, query, where, getDocs, doc
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { formatMoneyAr } from '../utils/money.js';
 import { mapClassTypeToSpanish, getClassTypeInfo } from '../utils/classHelpers.js';
+import { surchargeDay } from '../utils/businessRules.js';
 import { useAmountsHidden } from '../context/PrivacyContext.jsx';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -498,9 +499,20 @@ function SmallStat({ label, value }) {
 
 // ── Pendientes ────────────────────────────────────────────────────────────────
 function PendingAlerts({ studentsWithStats, pendingReceiptsCount, onOpenReceipts, onFilterDebtors }) {
-  const debtors = useMemo(() =>
-    (studentsWithStats || []).filter(s => !s.isArchived && debtNowOf(s) > 0),
-  [studentsWithStats]);
+  // Separar "todavía en fecha" (cuota del mes antes del día de recargo) de
+  // "atrasado" (meses anteriores, o este mes desde el día de recargo).
+  const { debtors, overdue, inGrace } = useMemo(() => {
+    const ym = monthPrefix();
+    const day = new Date().getDate();
+    const sDay = surchargeDay();
+    const list = (studentsWithStats || []).filter(s => !s.isArchived && debtNowOf(s) > 0);
+    const isOver = (s) => (s.unpaidItems || []).some(it => {
+      const m = String(it.classDate || it.periodStartDate || '').slice(0, 7);
+      return m && (m < ym || (m === ym && day >= sDay));
+    });
+    const over = list.filter(isOver);
+    return { debtors: list, overdue: over.length, inGrace: list.length - over.length };
+  }, [studentsWithStats]);
 
   const items = [
     pendingReceiptsCount > 0 && {
@@ -508,9 +520,14 @@ function PendingAlerts({ studentsWithStats, pendingReceiptsCount, onOpenReceipts
       label: `${pendingReceiptsCount} comprobante${pendingReceiptsCount !== 1 ? 's' : ''} sin revisar`,
       action: onOpenReceipts,
     },
-    debtors.length > 0 && {
+    overdue > 0 && {
       icon: '🔴', color: 'text-rose-700 bg-rose-50 border-rose-200',
-      label: `${debtors.length} alumno${debtors.length !== 1 ? 's' : ''} con deuda este mes`,
+      label: `${overdue} alumno${overdue !== 1 ? 's' : ''} atrasado${overdue !== 1 ? 's' : ''}`,
+      action: onFilterDebtors,
+    },
+    inGrace > 0 && {
+      icon: '🟡', color: 'text-amber-800 bg-amber-50 border-amber-200',
+      label: `${inGrace} por pagar · sin recargo hasta el ${Math.max(surchargeDay() - 1, 1)}`,
       action: onFilterDebtors,
     },
   ].filter(Boolean);
@@ -613,8 +630,10 @@ export function TodayDashboard({
     const nextMonthLoaded = (paidBy[nm] || 0) + (pendBy[nm] || 0);
     const nextMonthPaid = paidBy[nm] || 0;
 
+    // Solo las clases que ya pasaron (hasta hoy): antes contaba también las
+    // futuras y a principio de mes la asistencia daba 8%.
     const monthClasses = (scheduledClasses || []).filter(c =>
-      (c.classDate || '').startsWith(month) && c.status !== 'cancelled'
+      (c.classDate || '').startsWith(month) && c.classDate <= today && c.status !== 'cancelled'
     );
     const attended = monthClasses.filter(c => isPresent(c.attendanceStatus)).length;
     const rate = monthClasses.length > 0 ? Math.round(attended / monthClasses.length * 100) : 0;
@@ -638,7 +657,7 @@ export function TodayDashboard({
     }).length;
 
     return { active, revenue, rate, weekClasses, pendingAmount, overdueAmount, overdueList, totalIfAllPaid, nextMonthLoaded, nextMonthPaid, unmarkedCount };
-  }, [studentsWithStats, allPayments, scheduledClasses, month]);
+  }, [studentsWithStats, allPayments, scheduledClasses, month, today]);
 
   const [open, setOpen] = useState(true);
   const mesNombre = new Date().toLocaleDateString('es-AR', { month: 'long' });

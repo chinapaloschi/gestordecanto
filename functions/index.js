@@ -1213,6 +1213,131 @@ exports.unmarkedAttendanceReminder = functions.pubsub
   });
 
 // ──────────────────────────────────────────────────────────────────────────────
+// 5d) COPIA DE SEGURIDAD AUTOMÁTICA (todas las noches, 4:00 Argentina)
+// ──────────────────────────────────────────────────────────────────────────────
+// Exporta TODA la base de Firestore al bucket del proyecto, en una carpeta
+// por fecha: gs://<proyecto>.appspot.com/backups-firestore/AAAA-MM-DD
+// Requiere (una sola vez) darle a la cuenta de servicio de App Engine el rol
+// "Cloud Datastore Import Export Admin" en IAM.
+exports.scheduledFirestoreBackup = functions
+  .runWith({ timeoutSeconds: 300, memory: "256MB" })
+  .pubsub.schedule('0 4 * * *')
+  .timeZone(TZ)
+  .onRun(async () => {
+    const projectId = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || admin.app().options.projectId;
+    const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+    const dateKey = fmt.format(new Date());
+    const client = new admin.firestore.v1.FirestoreAdminClient();
+    const name = client.databasePath(projectId, '(default)');
+    const outputUriPrefix = `gs://${projectId}.appspot.com/backups-firestore/${dateKey}`;
+    try {
+      const [op] = await client.exportDocuments({ name, outputUriPrefix, collectionIds: [] });
+      console.log(`[Backup] Exportación iniciada: ${op.name} → ${outputUriPrefix}`);
+      await admin.firestore().doc(`artifacts/${DEFAULT_APP_ID}/settings/lastBackup`).set({
+        at: admin.firestore.FieldValue.serverTimestamp(), path: outputUriPrefix, ok: true,
+      }, { merge: true });
+      return { ok: true, path: outputUriPrefix };
+    } catch (e) {
+      console.error('[Backup] Error:', e.message);
+      await admin.firestore().doc(`artifacts/${DEFAULT_APP_ID}/settings/lastBackup`).set({
+        at: admin.firestore.FieldValue.serverTimestamp(), ok: false, error: e.message,
+      }, { merge: true }).catch(() => {});
+      return { ok: false, error: e.message };
+    }
+  });
+
+// ──────────────────────────────────────────────────────────────────────────────
+// 5e) RECORDATORIO AUTOMÁTICO DE CUOTA (10:00 Argentina, 2 días antes del recargo)
+// ──────────────────────────────────────────────────────────────────────────────
+// Le escribe solo a quien tiene el abono del mes SIN pagar y no mandó un
+// comprobante que esté en revisión. Usa el día y el % de recargo de
+// Configuración. Se manda una sola vez por mes y alumno. Se apaga desde
+// Configuración ("Recordatorio automático de cuota").
+exports.scheduledPaymentReminder = functions
+  .runWith({ timeoutSeconds: 120, memory: "256MB" })
+  .pubsub.schedule('0 10 * * *')
+  .timeZone(TZ)
+  .onRun(async () => {
+    const db = admin.firestore();
+    const appId = DEFAULT_APP_ID;
+    try {
+      const rulesSnap = await db.doc(`artifacts/${appId}/settings/business`).get();
+      const rules = rulesSnap.exists ? rulesSnap.data() : {};
+      if (Number(rules.autoPaymentReminder ?? 1) !== 1) return { skipped: 'desactivado' };
+      const surchargeDay = Math.min(28, Math.max(1, Number(rules.lateSurchargeDay) || 9));
+      const pct = Number(rules.lateSurchargePercent ?? 10);
+      const lastFreeDay = Math.max(1, surchargeDay - 1);
+      const reminderDay = Math.max(1, surchargeDay - 2);
+
+      const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+      const today = fmt.format(new Date());
+      const ym = today.slice(0, 7);
+      if (Number(today.slice(8, 10)) !== reminderDay) return { skipped: 'no es el día' };
+
+      const logRef = db.doc(`artifacts/${appId}/paymentReminderLog/${ym}`);
+      const logSnap = await logRef.get();
+      const already = new Set((logSnap.exists && logSnap.data().sentTo) || []);
+
+      const unpaidSnap = await db.collection(`artifacts/${appId}/payments`)
+        .where('isPaidForPackage', '==', false).get();
+      const studentIds = new Set();
+      unpaidSnap.forEach(d => {
+        const p = d.data();
+        if (p.paymentMethod !== 'monthly_package_payment') return;
+        if (String(p.periodStartDate || '').slice(0, 7) !== ym) return;
+        if (p.studentId) studentIds.add(p.studentId);
+      });
+
+      const monthName = new Date(`${ym}-15T12:00:00`).toLocaleDateString('es-AR', { month: 'long', timeZone: TZ });
+      const sent = [];
+      for (const sid of studentIds) {
+        if (already.has(sid)) continue;
+        const stSnap = await db.doc(`artifacts/${appId}/students/${sid}`).get();
+        if (!stSnap.exists) continue;
+        const st = stSnap.data();
+        if (st.isArchived === true) continue;
+        const pending = await db.collection(`artifacts/${appId}/students/${sid}/receipts`)
+          .where('status', '==', 'pending').limit(1).get();
+        if (!pending.empty) continue;
+
+        const first = String(st.name || st.fullName || '').trim().split(' ')[0];
+        const nombre = first ? first.charAt(0).toUpperCase() + first.slice(1) : '';
+        const text = `Hola${nombre ? ' ' + nombre : ''}! Te recordamos que la cuota de ${monthName} se paga sin recargo hasta el día ${lastFreeDay}. Desde el ${surchargeDay} se suma un ${pct}%. Podés transferir y subir el comprobante desde la app del estudio. ¡Gracias!`;
+
+        await db.collection(`artifacts/${appId}/studentMessages/${sid}/messages`).add({
+          text, createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          author: 'automático', type: 'direct', auto: 'payment-reminder',
+          studentId: sid, studentName: st.name || st.fullName || '',
+        });
+
+        try {
+          const tokSnap = await db.collection(`artifacts/${appId}/students/${sid}/deviceTokens`).where('enabled', '==', true).get();
+          const tokens = tokSnap.docs.map(d => d.data()?.token).filter(Boolean);
+          if (tokens.length) {
+            const url = `https://estudiosandrapaloschi.web.app/#/checkin?a=${appId}`;
+            await admin.messaging().sendEachForMulticast({
+              tokens,
+              notification: { title: 'Estudio de Canto Sandra Paloschi', body: text },
+              data: { url },
+              webpush: { headers: { Urgency: 'high' }, notification: { title: 'Estudio de Canto Sandra Paloschi', body: text, icon: '/icon-192.png', badge: '/icon-32.png', tag: 'cuota' }, fcmOptions: { link: url } },
+            });
+          }
+        } catch (e) { console.warn('[PaymentReminder] push', sid, e.message); }
+        sent.push(sid);
+      }
+
+      if (sent.length) {
+        await logRef.set({ sentTo: admin.firestore.FieldValue.arrayUnion(...sent), lastRunAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      }
+      console.log(`[PaymentReminder] ${ym}: enviados ${sent.length} de ${studentIds.size}`);
+      return { sent: sent.length };
+    } catch (e) {
+      console.error('[PaymentReminder] Error:', e.message);
+      return { error: e.message };
+    }
+  });
+
+// ──────────────────────────────────────────────────────────────────────────────
 // 5a-2) AVISO DE SERVICIOS FIJOS SIN PAGAR (luz, gas, teléfono, cable, etc.)
 // ──────────────────────────────────────────────────────────────────────────────
 // El pago de un servicio fijo se registra como un egreso normal

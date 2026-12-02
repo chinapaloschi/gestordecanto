@@ -910,7 +910,8 @@ export const StudentDetailsModal = ({
                     ))}
                   </div>
                   <p className="text-[10px] text-gray-500 mt-0.5">
-                    {monthClasses.filter(c => isPresent(c.attendanceStatus)).length} de {monthClasses.length} presentes
+                    {monthClasses.filter(c => isPresent(c.attendanceStatus)).length} de {monthClasses.filter(c => c.classDate <= getLocalToday()).length} presentes
+                    {monthClasses.some(c => c.classDate > getLocalToday()) ? ` · faltan ${monthClasses.filter(c => c.classDate > getLocalToday()).length}` : ''}
                   </p>
                 </>
               ) : recentClasses.length > 0 ? (
