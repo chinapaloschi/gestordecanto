@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { collection as fsCollection, collectionGroup, query, where, getDocs, doc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { formatMoneyAr } from '../utils/money.js';
-import { mapClassTypeToSpanish } from '../utils/classHelpers.js';
+import { mapClassTypeToSpanish, getClassTypeInfo } from '../utils/classHelpers.js';
 import { useAmountsHidden } from '../context/PrivacyContext.jsx';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -217,14 +217,46 @@ export const debtNowOf = (stu) => {
 
 const hhmmToMin = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 
-function Face({ stu, name, size = 40, ringCls = 'ring-gray-200', dim = false }) {
+const FACE_TINTS = ['bg-rose-100 text-rose-800', 'bg-sky-100 text-sky-800', 'bg-emerald-100 text-emerald-800', 'bg-amber-100 text-amber-800', 'bg-violet-100 text-violet-800'];
+function Face({ stu, name, size = 40, ringCls = 'ring-gray-200', dim = false, ringW = 3, offset = true }) {
+  const [broken, setBroken] = useState(false);
   const initials = (name || '?').split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const tint = FACE_TINTS[(name || '').length % FACE_TINTS.length];
+  const showImg = stu?.photoURL && !broken;
   return (
-    <span className={`block rounded-full overflow-hidden ring-[3px] ${ringCls} ring-offset-1 bg-gray-100 flex-shrink-0 ${dim ? 'grayscale opacity-60' : ''}`}
+    <span className={`block rounded-full overflow-hidden ${ringW === 3 ? 'ring-[3px]' : 'ring-2'} ${ringCls} ${offset ? 'ring-offset-1' : ''} ${showImg ? 'bg-gray-100' : tint} flex-shrink-0 ${dim ? 'grayscale opacity-60' : ''}`}
       style={{ width: size, height: size }}>
-      {stu?.photoURL
-        ? <img src={stu.photoURL} alt="" draggable={false} className="w-full h-full object-cover pointer-events-none" />
-        : <span className="w-full h-full flex items-center justify-center text-xs font-black text-gray-500">{initials}</span>}
+      {showImg
+        ? <img src={stu.photoURL} alt="" draggable={false} onError={() => setBroken(true)} className="w-full h-full object-cover pointer-events-none" />
+        : <span className="w-full h-full flex items-center justify-center font-black" style={{ fontSize: Math.max(9, Math.round(size * 0.32)) }}>{initials}</span>}
+    </span>
+  );
+}
+
+// Clase compartida: hasta 3 caritas superpuestas y "+N" si hay más.
+function FaceStack({ classes, stuOf, size, ringCls }) {
+  const shown = classes.slice(0, classes.length > 3 ? 2 : 3);
+  const extra = classes.length - shown.length;
+  const mini = Math.round(size * 0.68);
+  const step = Math.round(mini * 0.55);
+  const count = shown.length + (extra > 0 ? 1 : 0);
+  const width = mini + step * (count - 1);
+  return (
+    <span className="relative block flex-shrink-0" style={{ width, height: size }}>
+      {shown.map((c, i) => {
+        const s = stuOf(c);
+        return (
+          <span key={c.id} className="absolute rounded-full border-2 border-white" style={{ left: i * step, top: (size - mini) / 2, zIndex: 10 - i }}>
+            <Face stu={s} name={s?.name || c.studentName} size={mini} ringCls={ringCls} ringW={2} offset={false} />
+          </span>
+        );
+      })}
+      {extra > 0 && (
+        <span className={`absolute rounded-full border-2 border-white bg-gray-900 text-white flex items-center justify-center font-black ring-2 ${ringCls}`}
+          style={{ left: shown.length * step, top: (size - mini) / 2, width: mini, height: mini, fontSize: Math.max(9, Math.round(mini * 0.34)), zIndex: 1 }}>
+          +{extra}
+        </span>
+      )}
     </span>
   );
 }
@@ -324,9 +356,7 @@ function TodayClasses({ classes, students, db, appId, onOpenAttendance }) {
                 className="flex-1 min-w-0 flex flex-col items-center gap-1 select-none touch-manipulation">
                 <span className={`relative rounded-full ${isNow ? 'outline outline-2 outline-offset-[4px] outline-violet-500' : ''}`}>
                   {isGroup ? (
-                    <span style={{ width: av, height: av }} className={`rounded-full ring-[3px] ring-offset-1 ${ringFor(st)} bg-violet-50 text-violet-700 flex items-center justify-center text-xs font-black`}>
-                      {g.length}
-                    </span>
+                    <FaceStack classes={g} stuOf={stuOf} size={av} ringCls={ringFor(st)} />
                   ) : (
                     <Face stu={stu} name={stu?.name || first.studentName} size={av} ringCls={ringFor(st)} dim={st === 'a'} />
                   )}
@@ -335,6 +365,7 @@ function TodayClasses({ classes, students, db, appId, onOpenAttendance }) {
                 <span className={`text-[10px] tabular-nums font-semibold ${isNow ? 'text-violet-600' : past ? 'text-gray-400' : 'text-gray-600'}`}>
                   {first.startTime || first.classTime}
                 </span>
+                {isGroup && <span className={`text-[9px] font-bold leading-none -mt-0.5 truncate max-w-full ${getClassTypeInfo(first.studentType).text}`}>{mapClassTypeToSpanish(first.studentType)}</span>}
               </LongPressButton>
             );
           })}
@@ -355,7 +386,7 @@ function TodayClasses({ classes, students, db, appId, onOpenAttendance }) {
             return (
               <div key={first.id} className="flex items-center gap-3 bg-white border border-gray-100 rounded-2xl px-3 py-2.5">
                 {isGroup
-                  ? <span className="w-11 h-11 rounded-full bg-violet-50 text-violet-700 flex items-center justify-center text-sm font-black flex-shrink-0">{g.length}</span>
+                  ? <FaceStack classes={g} stuOf={stuOf} size={44} ringCls={ringFor(slotState(g))} />
                   : <Face stu={stu} name={stu?.name || first.studentName} size={44} ringCls={ringFor(slotState(g))} dim={isAbsent(st)} />}
                 <button type="button" onClick={() => onOpenAttendance && onOpenAttendance(g)} className="flex-1 min-w-0 text-left">
                   <p className={`text-[11px] font-bold ${tag === 'Ahora' ? 'text-violet-600' : 'text-gray-400'}`}>{tag} · {first.startTime || first.classTime}</p>
