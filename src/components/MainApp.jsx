@@ -12,7 +12,7 @@ import { waitForAuthReady, updateReceiptStatus, markStudentReceiptsAsSeen } from
 
 import { formatMoneyAr, parseMoneyAr } from '../utils/money.js';
 import { sumWithSurcharge, getLateSurchargeRate, getLateSurchargeDay } from '../utils/lateSurcharge.js';
-import { getBusinessRules, useBusinessRules } from '../utils/businessRules.js';
+import { getBusinessRules, useBusinessRules, isHolidayLogoOn } from '../utils/businessRules.js';
 
 import { formatDateToDDMMYYYY, mapClassTypeToSpanish, daysOfWeekFull } from '../utils/classHelpers.js';
 import { isPresent } from '../utils/studentHelpers.js';
@@ -1750,9 +1750,9 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
                 {/* Izquierda: logo en placa de color + nombre + ecualizador de marca */}
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-rose-600 to-pink-500 flex items-center justify-center shadow-md flex-shrink-0 p-2">
-                    <img src="/nuevologo.gif" alt="Logo"
+                    <img src={isHolidayLogoOn() ? '/logo-navidad-blanco.png' : '/nuevologo.gif'} alt="Logo"
                       className="w-full h-full object-contain"
-                      style={{ filter: 'brightness(0) invert(1)' }}
+                      style={isHolidayLogoOn() ? undefined : { filter: 'brightness(0) invert(1)' }}
                       onError={e => { e.currentTarget.style.display='none'; }}
                     />
                   </div>

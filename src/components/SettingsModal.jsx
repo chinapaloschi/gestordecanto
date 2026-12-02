@@ -83,6 +83,13 @@ export const SettingsModal = ({ isOpen, onClose, db, appId, showMessage }) => {
 
           <div className="mt-4 p-4 bg-white rounded-2xl border border-gray-200">
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Portal de alumnos</p>
+            <Row title="Logo navideño" help="Gorrito de Navidad en el logo. Se ve solo del 1 de diciembre al 6 de enero; después vuelve el logo normal sin hacer nada.">
+              <button type="button" onClick={() => setDraft(d => ({ ...d, navidad: Number(d.navidad) === 1 ? 0 : 1 }))}
+                aria-pressed={Number(draft.navidad) === 1}
+                className={`relative w-12 h-7 rounded-full transition ${Number(draft.navidad) === 1 ? 'bg-rose-600' : 'bg-gray-300'}`}>
+                <span className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all ${Number(draft.navidad) === 1 ? 'left-[22px]' : 'left-0.5'}`} />
+              </button>
+            </Row>
             <Row title="Diseño nuevo" help={Number(draft.portalV2) === 1 ? "Los alumnos ven el diseño nuevo (próxima clase arriba, pestañas abajo)." : "Los alumnos ven el diseño actual. Podés probar el nuevo en 'Ver como alumno'."}>
               <button type="button" onClick={() => setDraft(d => ({ ...d, portalV2: Number(d.portalV2) === 1 ? 0 : 1 }))}
                 aria-pressed={Number(draft.portalV2) === 1}

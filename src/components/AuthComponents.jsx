@@ -8,6 +8,7 @@ import { getFirestore, collection as fsCollection, doc, getDoc, setDoc, getDocs,
 import { firebaseConfig } from '../firebaseConfig.js';
 import { auth, db } from '../firebaseConfig.js';
 import { ASSET_VER } from '../constants.js';
+import { isHolidayLogoOn } from '../utils/businessRules.js';
 const appId = firebaseConfig.appId;
 export function UpdateButton({ className = "" }) {
   const [hasUpdate, setHasUpdate] = React.useState(false);
@@ -390,7 +391,7 @@ const LOGO_URL = `/nuevologo.gif?v=${ASSET_VER}`;
 
 export const BrandLogo = ({ className = "h-10 sm:h-12 sm:h-16 w-auto mb-4" }) => (
   <img
-    src={LOGO_URL}
+    src={isHolidayLogoOn() ? `/logo-navidad.png?v=${ASSET_VER}` : LOGO_URL}
     alt="Logo Estudio de Canto"
     className={`mx-auto ${className}`}
     onError={(e) => { e.currentTarget.style.display = 'none'; }}

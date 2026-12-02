@@ -58,7 +58,7 @@ import { FCM_VAPID_KEY } from '../constants.js';
 
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { UpdateBanner } from './UpdateBanner.jsx';
-import { surchargePct, surchargeDay, matriculaPct, matriculaIsManual, getBusinessRules, useBusinessRules } from '../utils/businessRules.js';
+import { isHolidayLogoOn, surchargePct, surchargeDay, matriculaPct, matriculaIsManual, getBusinessRules, useBusinessRules } from '../utils/businessRules.js';
 
 // Mismo huso horario que usa confirmAttendance del lado del servidor
 // (functions/index.js) — evita que "hoy" difiera entre cliente y servidor
@@ -1601,7 +1601,7 @@ const renderCalendarGrid = () => {
           style={{ paddingTop: 'max(1.5rem, calc(env(safe-area-inset-top) + 1rem))' }}>
           <div className="w-full max-w-sm">
             <div className="text-center mb-8">
-              <img src={LOGO_URL} alt="Logo" className="h-20 w-auto mx-auto mb-4" style={{ filter: 'brightness(0) invert(1)', opacity: 0.9 }} onError={e => { e.currentTarget.style.display = 'none'; }} />
+              <img src={isHolidayLogoOn() ? '/logo-navidad-blanco.png' : LOGO_URL} alt="Logo" className="h-20 w-auto mx-auto mb-4" style={isHolidayLogoOn() ? undefined : { filter: 'brightness(0) invert(1)', opacity: 0.9 }} onError={e => { e.currentTarget.style.display = 'none'; }} />
               <h1 className="text-white font-black text-2xl tracking-tight">Estudio de Canto</h1>
               <p className="text-rose-300 text-sm mt-1">Sandra Paloschi</p>
             </div>
@@ -1700,6 +1700,7 @@ const renderCalendarGrid = () => {
                 <p className="text-[20px] font-semibold leading-tight truncate">Hola, {capitalize((student.name || '').trim().split(' ')[0])}</p>
                 <p className="text-[13px] text-white/80 mt-0.5 truncate">{capitalize(new Date(todayKey + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', ''))}</p>
               </div>
+              {isHolidayLogoOn() && <img src="/logo-navidad-blanco.png" alt="" className="h-10 w-auto flex-shrink-0 opacity-95" />}
               {hasPaidThisMonth
                 ? <span className="text-[11px] font-semibold text-white bg-white/20 px-2.5 py-1 rounded-full whitespace-nowrap flex-shrink-0">Al día</span>
                 : publicTotalToday > 0
@@ -2399,10 +2400,10 @@ const renderCalendarGrid = () => {
               {/* Header con gradiente y logo blanco */}
               <div className="bg-gradient-to-br from-rose-700 to-pink-500 px-6 py-7 text-center">
                 <img
-                  src={LOGO_URL}
+                  src={isHolidayLogoOn() ? '/logo-navidad-blanco.png' : LOGO_URL}
                   alt="Logo"
                   className="h-16 w-auto mx-auto mb-3"
-                  style={{ filter: 'brightness(0) invert(1)' }}
+                  style={isHolidayLogoOn() ? undefined : { filter: 'brightness(0) invert(1)' }}
                   onError={e => { e.currentTarget.style.display = 'none'; }}
                 />
                 <h3 className="text-white font-black text-2xl">¡Bienvenida/o!</h3>

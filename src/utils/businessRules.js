@@ -19,6 +19,7 @@ export const DEFAULT_BUSINESS_RULES = Object.freeze({
   matriculaMonth: 12,       // mes (1-12) cuya renovación incluye matrícula; 0 = manual (nunca se suma sola)
   renewalWindowDays: 45,    // días hacia atrás para considerar un abono activo
   portalV2: 0,              // 1 = los alumnos ven el diseño nuevo del portal
+  navidad: 1,               // 1 = logo con gorrito navideño (solo del 1/12 al 6/1)
 });
 
 const LIMITS = {
@@ -28,6 +29,7 @@ const LIMITS = {
   matriculaMonth: [0, 12],
   renewalWindowDays: [7, 365],
   portalV2: [0, 1],
+  navidad: [0, 1],
 };
 
 export function sanitizeBusinessRules(raw) {
@@ -73,4 +75,14 @@ export const surchargePct = () => current.lateSurchargePercent;
 export const surchargeDay = () => current.lateSurchargeDay;
 export const matriculaPct = () => current.matriculaPercent;
 export const matriculaIsManual = () => current.matriculaMonth === 0;
+// Logo navideño: prendido en Configuración y SOLO entre el 1 de diciembre
+// y el 6 de enero (Reyes), con la fecha de Argentina. El 7 de enero vuelve
+// solo el logo normal, sin tocar nada.
+export function isHolidayLogoOn() {
+  if (current.navidad !== 1) return false;
+  try {
+    const [, m, d] = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).split('-').map(Number);
+    return m === 12 || (m === 1 && d <= 6);
+  } catch { return false; }
+}
 export const MONTHS_ES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
