@@ -1,6 +1,13 @@
 // src/registerPublicSW.js
 const PUBLIC_APP_ID = '1:786390581865:web:ed47531cf7415ae5ca18f8';
-const SW_URL = '/sw-public.js';
+// Panel y portal comparten el mismo alcance ('/') y el navegador permite UN
+// solo service worker por alcance. Antes el portal registraba sw-public.js y
+// el panel sw-admin.js: en un dispositivo que usa los dos (el celular o la
+// compu de Sandra/Javier) se pisaban todo el tiempo y el cartel "Hay una
+// versión nueva" aparecía sin parar. Ahora los dos usan el mismo archivo.
+// La página de escaneo de la puerta (#/scan) se deja como estaba
+// (sw-public.js): es un dispositivo aparte y no se toca antes de la muestra.
+const swUrlFor = () => ((window.location.hash || '').includes('/scan') ? '/sw-public.js' : '/sw-admin.js');
 
 export function isPublicPortal() {
   try {
@@ -38,10 +45,10 @@ export async function registerPublicSW() {
     const regs = await navigator.serviceWorker.getRegistrations();
     await Promise.all(regs.filter(r => {
       const url = r.active?.scriptURL || r.installing?.scriptURL || r.waiting?.scriptURL || '';
-      return url && !url.endsWith('/sw-public.js') && !url.endsWith('/firebase-messaging-sw.js');
+      return url && !url.endsWith(swUrlFor()) && !url.endsWith('/firebase-messaging-sw.js');
     }).map(r => r.unregister().catch(() => {})));
   } catch {}
 
-  navigator.serviceWorker.register(SW_URL, { scope: '/' })
+  navigator.serviceWorker.register(swUrlFor(), { scope: '/' })
     .catch(err => console.error('SW público ERROR', err));
 }
