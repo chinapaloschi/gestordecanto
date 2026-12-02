@@ -1594,10 +1594,10 @@ const renderCalendarGrid = () => {
                   <label className="block text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-1.5">Número de DNI</label>
                   <input
                     id="dni-input"
-                    value={dniInput}
-                    onChange={(e) => { setDniInput(onlyDigits(e.target.value)); setNeedsPin(false); setPinInput(''); }}
+                    value={String(dniInput || '').replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
+                    onChange={(e) => { setDniInput(onlyDigits(e.target.value).slice(0, 8)); setNeedsPin(false); setPinInput(''); }}
                     onKeyDown={(e) => e.key === 'Enter' && continuar()}
-                    placeholder="Ej: 38123456"
+                    placeholder="Ej: 38.123.456"
                     inputMode="numeric"
                     autoComplete="off"
                     className="w-full px-4 py-3.5 rounded-2xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-rose-400 focus:ring-2 focus:ring-rose-100 outline-none text-gray-900 font-medium transition text-xl text-center tracking-widest"
@@ -1625,17 +1625,19 @@ const renderCalendarGrid = () => {
                 {status?.msg && status.msg !== 'Completá tu DNI para ingresar.' && (
                   <p className="text-red-500 text-sm font-medium">{status.msg}</p>
                 )}
-                <button type="button" onClick={continuar} disabled={saving}
+                <button type="button" onClick={continuar} disabled={saving || onlyDigits(dniInput).length < 7}
                   className="w-full py-4 rounded-2xl bg-gradient-to-r from-rose-600 to-pink-500 text-white font-bold text-base shadow-lg hover:shadow-rose-300/40 active:scale-[0.98] transition-all disabled:opacity-60 flex items-center justify-center gap-2">
                   {saving
                     ? <><svg className="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>Buscando...</>
                     : <>Entrar <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg></>
                   }
                 </button>
-                <div className="flex flex-col items-center gap-1 pt-1">
-                  <UpdateButton className="!opacity-20 hover:!opacity-60 transition-opacity" />
-                  <p className="text-[10px] text-gray-300">Versión {APP_BUILD}</p>
-                </div>
+                <a href="https://wa.me/5492216141254?text=Hola%20Sandra%2C%20no%20puedo%20entrar%20a%20la%20app%20del%20estudio"
+                  target="_blank" rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-2 pt-1 text-sm text-gray-500 hover:text-gray-800">
+                  <span className="text-base">💬</span> ¿No podés entrar? Escribile a Sandra
+                </a>
+                <p className="text-[10px] text-gray-300 text-center">Versión {APP_BUILD}</p>
               </div>
             </div>
           </div>
