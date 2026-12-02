@@ -52,6 +52,15 @@ function registerAdminSW() {
           window.location.reload();
         });
         registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+        // Si en 4 s sigue trabada (service worker viejo ocupado), se da de
+        // baja el registro y se recarga: arranca limpio con la versión nueva.
+        setTimeout(async () => {
+          if (reloading) return;
+          try {
+            const r = await navigator.serviceWorker.getRegistration();
+            if (r?.waiting) { await r.unregister(); reloading = true; window.location.reload(); }
+          } catch {}
+        }, 4000);
       };
 
       // Si al abrir ya hay una versión en espera → aplicar de inmediato (usuario recién abre la app)

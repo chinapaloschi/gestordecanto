@@ -1,5 +1,5 @@
 // Service Worker para el Panel de Administración (sw-admin.js)
-const SW_VERSION = '1791046072974';
+const SW_VERSION = '1796173159759';
 const CACHE_SHELL = 'admin-shell-' + SW_VERSION;
 const CACHE_RUNTIME = 'admin-runtime-' + SW_VERSION;
 
@@ -46,6 +46,14 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') {
     return;
   }
+  // Solo archivos de este mismo sitio. Firestore/Storage/Google usan
+  // pedidos GET que quedan abiertos mucho tiempo (escucha en vivo): si el
+  // service worker los atiende, nunca queda "libre" y la versión nueva se
+  // queda esperando para siempre (el cartel "Hay una versión nueva" no se
+  // iba nunca). Además no tiene sentido guardar en caché datos de Firestore.
+  try {
+    if (new URL(request.url).origin !== self.location.origin) return;
+  } catch { return; }
   // ▲▲▲ FIN DE LA CORRECCIÓN ▲▲▲
 
   // Para navegación (abrir la página)

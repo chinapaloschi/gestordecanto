@@ -64,6 +64,12 @@ export function UpdateBanner() {
           reg.waiting.postMessage({ type: 'SKIP_WAITING' });
           // No esperamos indefinidamente: si en 2.5s no cambió el controller, recargamos igual
           await Promise.race([reloadOnce, new Promise(r => setTimeout(r, 2500))]);
+          // Si la versión nueva sigue trabada esperando (el service worker
+          // viejo quedó ocupado), se da de baja el registro: al recargar la
+          // página arranca sin service worker y la versión nueva se instala
+          // directo, en vez de volver a mostrar el cartel para siempre.
+          const again = await navigator.serviceWorker.getRegistration();
+          if (again?.waiting) { try { await again.unregister(); } catch {} }
         }
       }
       // Limpiar cachés por las dudas y forzar recarga fresca
