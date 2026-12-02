@@ -91,6 +91,7 @@ const classesOnSelectedDate = React.useMemo(() => {
       groups[key] = {
         startTime: start,
         type: cls.studentType,
+        duration: Number(cls.duration) || null,
         students: []
       };
     }
@@ -193,8 +194,14 @@ const classesOnSelectedDate = React.useMemo(() => {
                             {isToday && <span className="text-[9px] font-bold bg-rose-600 text-white px-2 py-0.5 rounded-full uppercase tracking-wider">Hoy</span>}
                         </div>
                         {allStudentsToday.length > 0 && (
+                            <div className="flex h-1.5 w-56 max-w-full rounded-full overflow-hidden bg-gray-100 mt-1.5">
+                                <div className="bg-green-500" style={{ width: `${todayPresent / allStudentsToday.length * 100}%` }} />
+                                <div className="bg-red-400" style={{ width: `${todayAbsent / allStudentsToday.length * 100}%` }} />
+                            </div>
+                        )}
+                        {allStudentsToday.length > 0 && (
                             <div className="flex gap-3 text-xs mt-0.5 flex-wrap font-ticket tabular-nums">
-                                <span className="text-ink-faint font-medium">{allStudentsToday.length} clase{allStudentsToday.length !== 1 ? 's' : ''}</span>
+                                <span className="text-ink-faint font-medium">{allStudentsToday.length} alumno{allStudentsToday.length !== 1 ? 's' : ''} · {classesOnSelectedDate.length} clase{classesOnSelectedDate.length !== 1 ? 's' : ''}</span>
                                 {todayPresent > 0 && <span className="text-green-600 font-bold">✓ {todayPresent} presente{todayPresent !== 1 ? 's' : ''}</span>}
                                 {todayAbsent  > 0 && <span className="text-red-500 font-bold">✗ {todayAbsent} ausente{todayAbsent !== 1 ? 's' : ''}</span>}
                                 {todayPending > 0 && <span className="text-ink-faint">— {todayPending} pendiente{todayPending !== 1 ? 's' : ''}</span>}
@@ -230,67 +237,86 @@ const classesOnSelectedDate = React.useMemo(() => {
                     </div>
                 ) : (
                     <div className="divide-y divide-line/60">
-                        {classesOnSelectedDate.flatMap(group =>
-                            group.students.map(student => {
-                                const fullStudent = studentsWithStats.find(s => s.id === student.studentId);
-                                const photoURL    = fullStudent?.photoURL;
-                                const initials    = (fullStudent?.name || student.name || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
-                                const isPresent   = student.attendance === 'presente';
-                                const isAbsent    = student.attendance === 'ausente';
-
-                                return (
-                                    <div key={student.id}
-                                        className={`flex items-center gap-3 px-4 py-3 transition-colors
-                                            ${isPresent ? 'bg-green-50' : isAbsent ? 'bg-red-50/60' : 'hover:bg-paper-2'}`}>
-
-                                        {/* Hora */}
-                                        <div className="w-10 font-ticket tabular-nums text-xs font-semibold text-ink-soft flex-shrink-0 leading-tight text-center">
-                                            {group.startTime}
-                                        </div>
-
-                                        {/* Foto */}
-                                        <div className="w-9 h-9 rounded-full overflow-hidden flex-shrink-0 ring-2 ring-white shadow-sm bg-rose-100">
-                                            {photoURL ? (
-                                                <img src={photoURL} alt="" className="w-full h-full object-cover" />
-                                            ) : (
-                                                <div className="w-full h-full flex items-center justify-center">
-                                                    <span className="text-xs font-bold text-rose-600">{initials}</span>
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        {/* Nombre + tipo */}
-                                        <div className="flex-1 min-w-0">
-                                            <button onClick={() => fullStudent && onOpenStudentDetailsModal(fullStudent)}
-                                                className="font-semibold text-gray-900 text-sm truncate hover:text-rose-600 transition text-left block w-full">
-                                                {student.name}
-                                            </button>
-                                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${typeColor(group.type)}`}>
-                                                {typeLabel(group.type)}
-                                            </span>
-                                        </div>
-
-                                        {/* Botones de asistencia rápida */}
-                                        <div className="flex gap-1 flex-shrink-0">
-                                            <button
-                                                onClick={() => markAttendanceInline(student.id, isPresent ? null : 'presente')}
-                                                title="Marcar presente"
-                                                className={`w-8 h-8 rounded-full text-sm font-black transition flex items-center justify-center
-                                                    ${isPresent ? 'bg-green-500 text-white shadow-md' : 'bg-gray-100 text-green-600 hover:bg-green-100'}`}>
-                                                ✓
-                                            </button>
-                                            <button
-                                                onClick={() => markAttendanceInline(student.id, isAbsent ? null : 'ausente')}
-                                                title="Marcar ausente"
-                                                className={`w-8 h-8 rounded-full text-sm font-black transition flex items-center justify-center
-                                                    ${isAbsent ? 'bg-red-500 text-white shadow-md' : 'bg-gray-100 text-red-500 hover:bg-red-100'}`}>
-                                                ✗
-                                            </button>
-                                        </div>
+                        {classesOnSelectedDate.map(group => {
+                            const info = getClassTypeInfo(group.type);
+                            const shared = group.students.length > 1 || (group.type && group.type !== 'individual');
+                            const presentCount = group.students.filter(st => isPresent(st.attendance)).length;
+                            const faceOf = (st) => {
+                                const full = studentsWithStats.find(x => x.id === st.studentId);
+                                const initials = (full?.name || st.name || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
+                                return { full, photoURL: full?.photoURL, initials };
+                            };
+                            return (
+                                <div key={`${group.startTime}-${group.type}`} className="flex gap-4 px-4 py-3">
+                                    {/* Hora + duración */}
+                                    <div className="w-12 flex-shrink-0 pt-1.5 text-center">
+                                        <p className="font-ticket tabular-nums text-sm font-semibold text-ink leading-none">{group.startTime}</p>
+                                        {group.duration && <p className="text-[10px] text-ink-faint mt-1">{group.duration} min</p>}
                                     </div>
-                                );
-                            })
-                        )}
+
+                                    {!shared ? (() => {
+                                        const st = group.students[0];
+                                        const { full, photoURL, initials } = faceOf(st);
+                                        const pres = isPresent(st.attendance), abs = isAbsent(st.attendance);
+                                        return (
+                                            <div className={`flex-1 flex items-center gap-3 rounded-xl px-2 py-1 ${pres ? 'bg-green-50' : abs ? 'bg-red-50/60' : ''}`}>
+                                                <div className="w-9 h-9 rounded-full overflow-hidden flex-shrink-0 ring-2 ring-white shadow-sm bg-blue-100">
+                                                    {photoURL ? <img src={photoURL} alt="" className="w-full h-full object-cover" />
+                                                        : <div className="w-full h-full flex items-center justify-center text-xs font-bold text-blue-700">{initials}</div>}
+                                                </div>
+                                                <div className="flex-1 min-w-0">
+                                                    <button onClick={() => full && onOpenStudentDetailsModal(full)}
+                                                        className="font-semibold text-gray-900 text-sm truncate hover:text-rose-600 transition text-left block w-full">{st.name}</button>
+                                                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${info.badge}`}>{info.label}</span>
+                                                </div>
+                                                <div className="flex gap-1 flex-shrink-0">
+                                                    <button onClick={() => markAttendanceInline(st.id, pres ? null : 'presente')} title="Marcar presente"
+                                                        className={`w-8 h-8 rounded-full text-sm font-black transition flex items-center justify-center ${pres ? 'bg-green-500 text-white shadow-md' : 'bg-gray-100 text-green-600 hover:bg-green-100'}`}>✓</button>
+                                                    <button onClick={() => markAttendanceInline(st.id, abs ? null : 'ausente')} title="Marcar ausente"
+                                                        className={`w-8 h-8 rounded-full text-sm font-black transition flex items-center justify-center ${abs ? 'bg-red-500 text-white shadow-md' : 'bg-gray-100 text-red-500 hover:bg-red-100'}`}>✗</button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })() : (
+                                        <div className={`flex-1 rounded-xl px-3 py-2.5 ${info.bgPaid}`}>
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <span className={`text-sm font-semibold ${info.text}`}>{info.label} · {group.students.length} alumnos</span>
+                                                <span className={`text-xs ${info.text} opacity-80`}>{presentCount} presente{presentCount !== 1 ? 's' : ''}</span>
+                                                <span className="flex-1" />
+                                                <button onClick={async () => {
+                                                        const batch = writeBatch(db);
+                                                        group.students.forEach(st => batch.update(doc(db, `artifacts/${appId}/scheduledClasses`, st.id), { attendanceStatus: 'presente' }));
+                                                        try { await batch.commit(); } catch (e) { console.error('Attendance batch error:', e); }
+                                                    }}
+                                                    className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white border border-gray-200 hover:bg-gray-50 transition">
+                                                    Todos presentes
+                                                </button>
+                                            </div>
+                                            <div className="flex flex-wrap gap-1.5 mt-2">
+                                                {group.students.map(st => {
+                                                    const { full, photoURL, initials } = faceOf(st);
+                                                    const pres = isPresent(st.attendance), abs = isAbsent(st.attendance);
+                                                    const next = pres ? 'ausente' : abs ? null : 'presente';
+                                                    return (
+                                                        <button key={st.id} type="button" onClick={() => markAttendanceInline(st.id, next)}
+                                                            onDoubleClick={() => full && onOpenStudentDetailsModal(full)}
+                                                            title="Tocá: presente → ausente → sin marcar · doble clic: ficha"
+                                                            className={`flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border-[1.5px] text-xs font-semibold transition
+                                                                ${pres ? 'bg-green-50 border-green-500 text-green-800' : abs ? 'bg-red-50 border-red-400 text-red-700 line-through' : 'bg-white border-gray-300 text-gray-800 hover:border-gray-400'}`}>
+                                                            <span className="w-6 h-6 rounded-full overflow-hidden bg-white flex items-center justify-center text-[9px] font-bold text-gray-500 flex-shrink-0">
+                                                                {photoURL ? <img src={photoURL} alt="" className="w-full h-full object-cover" /> : initials}
+                                                            </span>
+                                                            {(st.name || '').split(' ')[0]}
+                                                            {pres && <span className="no-underline">✓</span>}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
                     </div>
                 )}
             </div>
