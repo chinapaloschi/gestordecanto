@@ -26,7 +26,9 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
     const [draggingClassId, setDraggingClassId] = useState(null);
     const [showAttendanceModal, setShowAttendanceModal] = useState(false);
     const [selectedClassForAttendance, setSelectedClassForAttendance] = useState(null);
-    const [showWeekend, setShowWeekend] = useState(true);
+    const morningStartRef = React.useRef(8); // primera hora visible de la mañana (para soltar clases arrastradas)
+    // showWeekend = mostrar también el sábado. Por defecto: lunes a viernes.
+    const [showWeekend, setShowWeekend] = useState(false);
     
     // --- ESTADOS NUEVOS PARA EL MOVIMIENTO ---
     const [moveData, setMoveData] = useState(null); // Guarda los datos temporales del drop
@@ -69,7 +71,7 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
     };
     const handleDragOver = (e) => { e.preventDefault(); };
     const handleDragEnd = () => { setDraggingClassId(null); };
-    const getWeekRange = (startOfWeek, includeWeekend = true) => { const dates = []; let currentDay = new Date(startOfWeek); const dayOfWeek = currentDay.getDay(); const diff = currentDay.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1); currentDay.setDate(diff); currentDay.setHours(0, 0, 0, 0); const daysToGenerate = includeWeekend ? 6 : 4; for (let i = 0; i < daysToGenerate; i++) { const date = new Date(currentDay); date.setDate(currentDay.getDate() + i); dates.push(date); } return dates; };
+    const getWeekRange = (startOfWeek, includeWeekend = true) => { const dates = []; let currentDay = new Date(startOfWeek); const dayOfWeek = currentDay.getDay(); const diff = currentDay.getDate() - dayOfWeek + (dayOfWeek === 0 ? -6 : 1); currentDay.setDate(diff); currentDay.setHours(0, 0, 0, 0); const daysToGenerate = includeWeekend ? 6 : 5; for (let i = 0; i < daysToGenerate; i++) { const date = new Date(currentDay); date.setDate(currentDay.getDate() + i); dates.push(date); } return dates; };
     const getClassDisplayInfo = (group) => {
         const classGroup = Array.isArray(group) ? group : [group];
         if (!classGroup.length) return { cardClasses: 'border-l-4 border-gray-300 bg-gray-50 text-gray-400 rounded-r-md' };
@@ -79,17 +81,12 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
         const allAbsent  = classGroup.every(c => isAbsent(c.attendanceStatus));
         const attended = type === 'individual' ? isPresent(cls.attendanceStatus) : allPresent;
         const absent   = type === 'individual' ? isAbsent(cls.attendanceStatus)  : allAbsent;
-        let border, bg, text;
-        if (attended) {
-            border = 'border-green-500'; bg = 'bg-green-50'; text = 'text-green-900';
-        } else if (absent) {
-            border = 'border-red-400'; bg = 'bg-red-50'; text = 'text-red-800';
-        } else {
-            const ti = getClassTypeInfo(type);
-            if (!cls.isPaid) { border = ti.borderUnpaid; bg = ti.bgUnpaid; text = ti.text; }
-            else             { border = ti.borderPaid;   bg = ti.bgPaid;   text = ti.text; }
-        }
-        return { cardClasses: `border-l-4 ${border} ${bg} ${text} rounded-r-md shadow-sm hover:shadow-md transition-shadow` };
+        // Borde = tipo de clase (azul individual, ámbar grupal, rosa coral,
+        // violeta armonía). Fondo = estado (verde vino, rojo faltó, blanco
+        // pendiente). Antes el color mezclaba tipo y estado.
+        const ti = getClassTypeInfo(type);
+        const bg = attended ? 'bg-green-50' : absent ? 'bg-red-50' : 'bg-white';
+        return { cardClasses: `border-l-4 ${ti.borderPaid} ${bg} text-gray-900 rounded-r-md shadow-sm ring-1 ring-black/5 hover:shadow-md transition-shadow`, attended, absent, typeInfo: ti };
     };
 
     // --- NUEVO HANDLE DROP QUE ABRE EL MODAL ---
@@ -112,7 +109,7 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
         // Calcular hora nueva
         const rect = e.currentTarget.getBoundingClientRect();
         const dropY = e.clientY - rect.top;
-        const startHourOffset = section === 'morning' ? 8 : 13;
+        const startHourOffset = section === 'morning' ? morningStartRef.current : 13;
         const minutesFromStart = Math.max(0, dropY);
         const snappedMinutes = Math.round(minutesFromStart / 30) * 30;
         const hour = startHourOffset + Math.floor(snappedMinutes / 60);
@@ -384,11 +381,34 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
 
     const renderWeeklyView = () => {
         const weekDates = getWeekRange(currentDate, showWeekend);
-        const morningTimeSlots = ['08:00', '09:00', '10:00', '11:00', '12:00'];
+        // La mañana arranca en la primera hora con clases (o bloqueos) de la
+        // semana, en vez de mostrar siempre desde las 8 con filas vacías.
+        const weekKeys = weekDates.map(d => getFormattedDate(d));
+        const morningHours = [
+            ...scheduledClasses.filter(c => weekKeys.includes(c.classDate) && c.startTime && c.status !== 'cancelled').map(c => parseInt(c.startTime.split(':')[0])),
+            ...(Array.isArray(blockedSlots) ? blockedSlots : []).filter(b => weekKeys.includes(b.date) && b.isAllDay === false && b.startTime).map(b => parseInt(b.startTime.split(':')[0])),
+        ].filter(h => h >= 8 && h < 13);
+        const MORNING_START = morningHours.length ? Math.min(...morningHours) : 12;
+        morningStartRef.current = MORNING_START;
+        const morningTimeSlots = Array.from({ length: 13 - MORNING_START }, (_, i) => `${String(MORNING_START + i).padStart(2, '0')}:00`);
+        const nowD = new Date();
+        const nowMin = nowD.getHours() * 60 + nowD.getMinutes();
+        const renderNowLine = (date, section) => {
+            if (date.toDateString() !== nowD.toDateString()) return null;
+            const base = section === 'morning' ? MORNING_START : 13;
+            const limit = section === 'morning' ? 13 : 21;
+            if (nowMin < base * 60 || nowMin >= limit * 60) return null;
+            return (
+                <div className="absolute left-0 right-0 z-40 pointer-events-none" style={{ top: `${nowMin - base * 60}px` }}>
+                    <div className="h-[2px] bg-red-500" />
+                    <div className="absolute -left-1 -top-[3px] w-2 h-2 rounded-full bg-red-500" />
+                </div>
+            );
+        };
         const afternoonTimeSlots = ['13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'];
-        const weekDayHeaders = showWeekend ? ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'] : ['Lunes', 'Martes', 'Miércoles', 'Jueves'];
-        const gridCols = showWeekend ? 6 : 4;
-        const headerColSpanClass = showWeekend ? 'col-span-7' : 'col-span-5';
+        const weekDayHeaders = showWeekend ? ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'] : ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
+        const gridCols = showWeekend ? 6 : 5;
+        const headerColSpanClass = showWeekend ? 'col-span-7' : 'col-span-6';
         
         // --- NUEVA FUNCIÓN: RENDERIZAR BLOQUES PARCIALES ---
         const renderPartialBlocks = (date, section) => {
@@ -414,7 +434,7 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
                 }
 
                 // Calcular posición (Base hora: 8 para mañana, 13 para tarde)
-                const baseHour = section === 'morning' ? 8 : 13;
+                const baseHour = section === 'morning' ? MORNING_START : 13;
                 
                 // Ajuste de inicio (si el bloque empieza antes de la sección actual, lo cortamos visualmente)
                 const effectiveStartH = Math.max(startH, baseHour); 
@@ -427,7 +447,7 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
                 
                 // Si se pasa de la sección (ej: bloque de 12 a 15), cortamos la visualización en el límite
                 // (La visualización de la mañana termina a las 13:00, o sea 5 horas * 60 = 300 mins desde las 8)
-                const sectionLimitMinutes = (section === 'morning' ? 13 - 8 : 21 - 13) * 60;
+                const sectionLimitMinutes = (section === 'morning' ? 13 - MORNING_START : 21 - 13) * 60;
                 if (top + durationMinutes > sectionLimitMinutes) {
                     durationMinutes = sectionLimitMinutes - top;
                 }
@@ -524,12 +544,13 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
 
                                         {/* ✅ Bloqueo Parcial (Solo si no es bloqueo total) */}
                                         {!isFullDayBlocked && renderPartialBlocks(date, 'morning')}
+                                        {renderNowLine(date, 'morning')}
 
                                         {/* Clases suspendidas por el bloqueo — se muestran de fondo, bien tenues */}
                                         {groupedCancelled.map(group => {
                                             const cls = group[0];
                                             const [h, m] = cls.startTime.split(':').map(Number);
-                                            const top = ((h - 8) * 60) + m;
+                                            const top = ((h - MORNING_START) * 60) + m;
                                             const studentNames = group.map(g => g.studentName).join(', ');
                                             return (
                                                 <div key={`cancelled-${group.map(c => c.id).join('-')}`}
@@ -548,23 +569,14 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
                                             const cls = group[0];
                                             const { cardClasses } = getClassDisplayInfo(group);
                                             const [h, m] = cls.startTime.split(':').map(Number);
-                                            const top = ((h - 8) * 60) + m;
+                                            const top = ((h - MORNING_START) * 60) + m;
                                             const studentNames = group.map(g => g.studentName).join(', ');
                                             const isGroupClass = group.length > 1 || cls.studentType !== 'individual';
                                             return <div key={group.map(c => c.id).join('-')} draggable={!isGroupClass && !isFullDayBlocked} onDragStart={(e) => handleDragStart(e, cls)} onDragEnd={handleDragEnd}
                                                 className={`absolute w-[calc(100%-6px)] overflow-hidden ${cardClasses} ${!isGroupClass && !isFullDayBlocked ? 'cursor-grab' : 'cursor-pointer'}`}
                                                 style={{ top: `${top}px`, left: '3px', height: `${cls.duration - 2}px`, zIndex: 30 }}
                                                 onClick={(e) => { e.stopPropagation(); setSelectedClassForAttendance(group); setShowAttendanceModal(true); }}>
-                                                <div className="px-1.5 py-1 h-full flex flex-col justify-center">
-                                                    <div className="flex items-center gap-1 min-w-0">
-                                                        <span className="text-[10px] font-bold tabular-nums flex-shrink-0 opacity-70">{cls.startTime}</span>
-                                                        <span className="text-[11px] font-semibold truncate flex-1">{studentNames}</span>
-                                                        {!cls.isPaid && <span className="flex-shrink-0 text-[9px] bg-amber-400/25 text-amber-700 px-0.5 rounded font-bold">$</span>}
-                                                    </div>
-                                                    {cls.duration >= 50 && (
-                                                        <div className="text-[9px] opacity-50 truncate leading-tight">{mapClassTypeToSpanish(cls.studentType)}</div>
-                                                    )}
-                                                </div>
+                                                <WeekCardBody group={group} cls={cls} isGroupClass={isGroupClass} students={students} info={getClassDisplayInfo(group)} />
                                             </div>
                                         })}
                                     </div>
@@ -619,6 +631,7 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
 
                                         {/* ✅ Bloqueo Parcial (Tarde) */}
                                         {!isFullDayBlocked && renderPartialBlocks(date, 'afternoon')}
+                                        {renderNowLine(date, 'afternoon')}
 
                                         {/* Clases suspendidas por el bloqueo — se muestran de fondo, bien tenues */}
                                         {groupedCancelled.map(group => {
@@ -650,16 +663,7 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
                                                 className={`absolute w-[calc(100%-6px)] overflow-hidden ${cardClasses} ${!isGroupClass && !isFullDayBlocked ? 'cursor-grab' : 'cursor-pointer'}`}
                                                 style={{ top: `${top}px`, left: '3px', height: `${cls.duration - 2}px`, zIndex: 30 }}
                                                 onClick={(e) => { e.stopPropagation(); setSelectedClassForAttendance(group); setShowAttendanceModal(true); }}>
-                                                <div className="px-1.5 py-1 h-full flex flex-col justify-center">
-                                                    <div className="flex items-center gap-1 min-w-0">
-                                                        <span className="text-[10px] font-bold tabular-nums flex-shrink-0 opacity-70">{cls.startTime}</span>
-                                                        <span className="text-[11px] font-semibold truncate flex-1">{studentNames}</span>
-                                                        {!cls.isPaid && <span className="flex-shrink-0 text-[9px] bg-amber-400/25 text-amber-700 px-0.5 rounded font-bold">$</span>}
-                                                    </div>
-                                                    {cls.duration >= 50 && (
-                                                        <div className="text-[9px] opacity-50 truncate leading-tight">{mapClassTypeToSpanish(cls.studentType)}</div>
-                                                    )}
-                                                </div>
+                                                <WeekCardBody group={group} cls={cls} isGroupClass={isGroupClass} students={students} info={getClassDisplayInfo(group)} />
                                             </div>
                                         })}
                                     </div>
@@ -683,13 +687,13 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
         startDate.setDate(startDate.getDate() - (dow - 1));
         for (let i = 0; i < 42; i++) { daysInMonth.push(new Date(startDate)); startDate.setDate(startDate.getDate() + 1); }
 
-        const dayHeaders   = showWeekend ? ['Lun','Mar','Mié','Jue','Vie','Sáb'] : ['Lun','Mar','Mié','Jue'];
-        const gridClass    = showWeekend ? 'grid-cols-6' : 'grid-cols-4';
+        const dayHeaders   = showWeekend ? ['Lun','Mar','Mié','Jue','Vie','Sáb'] : ['Lun','Mar','Mié','Jue','Vie'];
+        const gridClass    = showWeekend ? 'grid-cols-6' : 'grid-cols-5';
 
         const visibleDays  = daysInMonth.filter(d => {
             const dw = d.getDay();
             if (dw === 0) return false;
-            if (!showWeekend && (dw === 5 || dw === 6)) return false;
+            if (!showWeekend && dw === 6) return false;
             return true;
         });
 
@@ -1045,7 +1049,7 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
                     </button>
                     <button onClick={() => setShowWeekend(prev => !prev)}
                         className="px-3 py-1.5 rounded-lg border bg-white text-ink-soft border-line hover:bg-paper-2 text-sm font-medium">
-                        {showWeekend ? 'Ocultar Vie/Sáb' : 'Mostrar Vie/Sáb'}
+                        {showWeekend ? 'Ocultar sábado' : 'Mostrar sábado'}
                     </button>
                     <button onClick={() => setViewMode('weekly')} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border ${viewMode === 'weekly' ? 'bg-ink text-white border-ink' : 'bg-white text-ink-soft border-line hover:bg-paper-2'}`}>
                         <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><rect x="2" y="4" width="2" height="12" rx="1"/><rect x="6" y="4" width="2" height="12" rx="1"/><rect x="10" y="4" width="2" height="12" rx="1"/><rect x="14" y="4" width="2" height="12" rx="1"/></svg>
@@ -1265,3 +1269,47 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
 // ============================================
 // COMPONENTE DatePicker (selector de fecha personalizado)
 // ============================================
+
+// Contenido de cada clase en el calendario semanal: nombre (o caritas del
+// grupo), tipo, "a cobrar" si no está paga y ✓/✕ según la asistencia.
+function WeekCardBody({ group, cls, isGroupClass, students, info }) {
+    const unpaid = group.some(c => !c.isPaid);
+    const typeLabel = info.typeInfo?.label || mapClassTypeToSpanish(cls.studentType);
+    const stuOf = (c) => (students || []).find(s => s.id === c.studentId);
+    const face = (c, i) => {
+        const s = stuOf(c);
+        const ini = (c.studentName || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
+        return (
+            <span key={c.id} className="w-5 h-5 rounded-full overflow-hidden border-[1.5px] border-white bg-gray-100 flex items-center justify-center text-[8px] font-bold text-gray-600 flex-shrink-0"
+                style={{ marginLeft: i ? -6 : 0, zIndex: 10 - i }}>
+                {s?.photoURL ? <img src={s.photoURL} alt="" className="w-full h-full object-cover" /> : ini}
+            </span>
+        );
+    };
+    return (
+        <div className="px-1.5 py-1 h-full flex flex-col justify-center gap-0.5 min-w-0">
+            <div className="flex items-center gap-1 min-w-0">
+                <span className="text-[10px] font-bold tabular-nums flex-shrink-0 text-gray-500">{cls.startTime}</span>
+                {isGroupClass ? (
+                    <>
+                        <span className="flex items-center flex-shrink-0">
+                            {group.slice(0, group.length > 3 ? 2 : 3).map(face)}
+                            {group.length > 3 && <span className="w-5 h-5 rounded-full border-[1.5px] border-white bg-gray-900 text-white text-[8px] font-bold flex items-center justify-center" style={{ marginLeft: -6 }}>+{group.length - 2}</span>}
+                        </span>
+                        <span className="text-[11px] font-semibold truncate flex-1">{typeLabel} · {group.length}</span>
+                    </>
+                ) : (
+                    <span className="text-[11px] font-semibold truncate flex-1">{cls.studentName}</span>
+                )}
+                {info.attended && <span className="text-green-600 text-xs font-black flex-shrink-0">✓</span>}
+                {info.absent && <span className="text-red-500 text-xs font-black flex-shrink-0">✕</span>}
+            </div>
+            {cls.duration >= 50 && (
+                <div className="flex items-center gap-1 min-w-0">
+                    {!isGroupClass && <span className={`text-[9px] font-semibold truncate ${info.typeInfo?.text || 'text-gray-500'}`}>{typeLabel}</span>}
+                    {unpaid && <span className="text-[9px] font-bold bg-amber-100 text-amber-800 px-1 rounded flex-shrink-0">a cobrar</span>}
+                </div>
+            )}
+        </div>
+    );
+}
