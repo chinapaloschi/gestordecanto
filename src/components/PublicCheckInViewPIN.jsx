@@ -265,14 +265,33 @@ export const PublicCheckInViewPIN = ({ db, forcedStudent = null, forcedAppId = n
   // ── Pull-to-refresh ───────────────────────────────────────────────────────
   React.useEffect(() => {
     const THRESHOLD = 70;
+    // El contenido del portal scrollea dentro de un contenedor (no la
+    // ventana): window.scrollY siempre era 0, así que cualquier deslizar
+    // hacia abajo —por ejemplo para volver a subir desde el final— disparaba
+    // la recarga. Ahora solo cuenta si el contenedor también está arriba de
+    // todo, y nunca dentro de una ventana abierta.
+    const scrolledAway = (target) => {
+      if (window.scrollY > 0) return true;
+      let el = target && target.nodeType === 1 ? target : target?.parentElement;
+      while (el && el !== document.body) {
+        if (el.getAttribute && el.getAttribute('aria-modal') === 'true') return true;
+        const cs = getComputedStyle(el);
+        if (cs.position === 'fixed' && el.classList.contains('inset-0')) return true;
+        if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollTop > 0) return true;
+        el = el.parentElement;
+      }
+      return false;
+    };
     const onStart = (e) => {
-      if (window.scrollY > 0) return;
+      isPulling.current = false;
+      if (scrolledAway(e.target)) { pullStartY.current = null; return; }
       pullStartY.current = e.touches[0].clientY;
       isPulling.current  = false;
     };
     const onMove = (e) => {
+      if (pullStartY.current == null) return;
       const dy = e.touches[0].clientY - pullStartY.current;
-      if (dy > 0 && window.scrollY === 0) {
+      if (dy > 0 && !scrolledAway(e.target)) {
         isPulling.current = true;
         setPullDist(Math.min(dy * 0.5, THRESHOLD));
         if (dy > 10) e.preventDefault();
@@ -1674,11 +1693,11 @@ const renderCalendarGrid = () => {
         <div className={`min-h-screen ${newLook ? 'bg-[#faf7f5]' : 'bg-gray-50'} font-body text-gray-900 flex flex-col`}>
 
           {newLook && (
-            <div className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-gray-100 px-4 pb-2.5 flex items-center gap-3"
+            <div className="sticky top-0 z-40 bg-white border-b border-gray-100 px-4 pb-3 flex items-center gap-3"
               style={{ paddingTop: 'max(0.75rem, calc(env(safe-area-inset-top) + 0.5rem))' }}>
-              <ProfilePictureUploader db={db} appId={appId} student={student} setStudent={setStudent} size="sm" ringClassName="!h-10 !w-10 border border-rose-100" />
+              <ProfilePictureUploader db={db} appId={appId} student={student} setStudent={setStudent} size="sm" ringClassName="!h-12 !w-12 border-2 border-rose-100" />
               <div className="flex-1 min-w-0">
-                <p className="text-[15px] font-semibold text-gray-900 truncate leading-tight">Hola, {(student.name || '').trim().split(' ')[0]}</p>
+                <p className="text-[17px] font-semibold text-gray-900 truncate leading-tight">Hola, {capitalize((student.name || '').trim().split(' ')[0])}</p>
                 <p className="text-xs text-gray-400 capitalize">{hoyStr}</p>
               </div>
               {hasPaidThisMonth
