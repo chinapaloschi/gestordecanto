@@ -58,7 +58,7 @@ import { FCM_VAPID_KEY } from '../constants.js';
 
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { UpdateBanner } from './UpdateBanner.jsx';
-import { surchargePct, matriculaPct, matriculaIsManual, getBusinessRules, useBusinessRules } from '../utils/businessRules.js';
+import { surchargePct, surchargeDay, matriculaPct, matriculaIsManual, getBusinessRules, useBusinessRules } from '../utils/businessRules.js';
 
 // Mismo huso horario que usa confirmAttendance del lado del servidor
 // (functions/index.js) — evita que "hoy" difiera entre cliente y servidor
@@ -365,6 +365,7 @@ React.useEffect(() => {
   // fetch de "Tus clases"/estadísticas para no alterar esos filtros.
   const [nextMonthClasses, setNextMonthClasses] = React.useState([]);
   const [calMonthOffset, setCalMonthOffset] = React.useState(0); // 0 = mes actual, 1 = mes siguiente
+  const [calSelected, setCalSelected] = React.useState(null); // diseño nuevo: día tocado en el calendario
 
 const getCurrentWeekRange = () => {
 
@@ -1089,7 +1090,7 @@ const handleClassClick = (classItem) => {
 
         const classDayOfMonth = new Date(cls.classDate + 'T12:00:00Z').getUTCDate();
 
-        if (classDayOfMonth <= 8) return true;
+        if (classDayOfMonth <= surchargeDay() - 1) return true;
 
     } catch (e) { /* ignorar */ }
 
@@ -1327,6 +1328,97 @@ const renderCalendarGrid = () => {
   const monthLabel = firstDay.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
   const DAY_NAMES  = ['L','M','M','J','V','S','D'];
 
+  if (newLook) {
+    const WD = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const typeEsCal = (t) => { const x = String(t || '').toLowerCase(); return x.startsWith('harm') || x.startsWith('armon') ? 'Armonía' : (x === 'choir' || x.startsWith('cor')) ? 'Coral' : (x === 'group' || x.startsWith('grup')) ? 'Grupal' : 'Individual'; };
+    const infoFor = (day) => {
+      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const cls = classesSource.filter(c => c.classDate === dateStr && c.status !== 'cancelled')
+        .sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
+      const blocked = blockedSlots.find(b => b.date === dateStr && (b.isAllDay !== false));
+      const isToday = dateStr === todayKey;
+      const isPast = dateStr < todayKey;
+      let kind = 'none', label = '';
+      if (blocked) { kind = 'off'; label = (blocked.reason || 'Sin clases').split(/[\s,.(]/)[0] || 'Sin clases'; }
+      else if (cls.length) {
+        const pres = cls.every(c => isPresent(c.attendanceStatus));
+        const abs = cls.some(c => isAbsent(c.attendanceStatus));
+        const unpaid = cls.every(c => c.isPaid !== true);
+        kind = pres ? 'ok' : abs ? 'no' : (isPast ? 'pending' : unpaid ? 'unpaid' : 'class');
+        label = pres ? 'Fuiste' : abs ? 'Faltaste' : cls.length > 1 ? `${cls.length} clases` : (cls[0].startTime || 'Clase');
+      }
+      const d = new Date(dateStr + 'T12:00:00');
+      const head = `${WD[d.getDay()]} ${day}/${month + 1}`;
+      let text;
+      if (blocked) text = `${head} · No hay clases${blocked.reason ? ` (${blocked.reason})` : ''}.`;
+      else if (cls.length) text = `${head} · ` + cls.map(c => {
+        const st = isPresent(c.attendanceStatus) ? 'Fuiste' : isAbsent(c.attendanceStatus) ? 'Faltaste' : c.isPaid === true ? 'Paga' : 'Todavía sin pagar';
+        return `Clase ${c.startTime || ''} · ${typeEsCal(c.studentType || c.classType)} · ${st}`;
+      }).join(' — ') + '.';
+      else text = `${head} · ${isToday ? 'Hoy no tenés clase.' : 'Sin clase.'}`;
+      return { dateStr, kind, label, isToday, isPast, text };
+    };
+    const STYLE = {
+      class:   { cell: 'bg-[#993556] text-white', pill: 'bg-white/25 text-white' },
+      unpaid:  { cell: 'bg-amber-300 text-amber-950', pill: 'bg-white/70 text-amber-950' },
+      ok:      { cell: 'bg-green-600 text-white', pill: 'bg-white/25 text-white' },
+      no:      { cell: 'bg-red-500 text-white', pill: 'bg-white/25 text-white' },
+      pending: { cell: 'bg-gray-200 text-gray-700', pill: 'bg-white text-gray-600' },
+      off:     { cell: 'bg-gray-300 text-gray-600 bg-[repeating-linear-gradient(135deg,rgba(255,255,255,.35)_0_4px,transparent_4px_8px)]', pill: 'bg-white/60 text-gray-700' },
+      none:    { cell: 'bg-[#faf7f5] text-gray-500', pill: '' },
+    };
+    const selDay = calSelected && calSelected.startsWith(`${year}-${String(month + 1).padStart(2, '0')}`) ? Number(calSelected.slice(8, 10)) : null;
+    const tDay = todayKey.startsWith(`${year}-${String(month + 1).padStart(2, '0')}`) ? Number(todayKey.slice(8, 10)) : null;
+    const shownDay = selDay || tDay;
+    const shown = shownDay ? infoFor(shownDay) : null;
+    return (
+      <div className="mb-2">
+        <div className="flex items-center justify-between mb-3">
+          <button type="button" onClick={() => { setCalMonthOffset(0); setCalSelected(null); }} disabled={calMonthOffset === 0}
+            className="w-9 h-9 flex items-center justify-center rounded-full text-gray-700 hover:bg-gray-100 disabled:opacity-0 disabled:pointer-events-none transition text-xl">‹</button>
+          <p className="text-base font-semibold text-gray-900 capitalize">{monthLabel}</p>
+          <button type="button" onClick={() => { setCalMonthOffset(1); setCalSelected(null); }} disabled={calMonthOffset === 1}
+            className="w-9 h-9 flex items-center justify-center rounded-full text-gray-700 hover:bg-gray-100 disabled:opacity-0 disabled:pointer-events-none transition text-xl">›</button>
+        </div>
+        <div className="grid grid-cols-7 gap-[3px] mb-1">
+          {DAY_NAMES.map((d, i) => <div key={i} className="text-center text-[11px] font-semibold text-gray-400">{d}</div>)}
+        </div>
+        <div className="grid grid-cols-7 gap-[3px]">
+          {allDays.map((day, i) => {
+            if (!day) return <div key={i} />;
+            const info = infoFor(day);
+            const st = STYLE[info.kind];
+            const sel = shownDay === day;
+            return (
+              <button key={i} type="button" onClick={() => setCalSelected(info.dateStr)}
+                className={`relative h-[58px] rounded-xl flex flex-col items-center justify-start pt-1.5 gap-1 transition ${st.cell}
+                  ${info.isToday ? 'ring-[3px] ring-gray-900 ring-offset-1 ring-offset-white' : ''}
+                  ${sel && !info.isToday ? 'ring-2 ring-gray-400' : ''}
+                  ${info.kind === 'none' && info.isPast ? 'opacity-50' : ''}`}>
+                <span className={`text-[13px] leading-none ${info.kind === 'none' ? '' : 'font-semibold'}`}>{day}</span>
+                {info.isToday && info.kind === 'none'
+                  ? <span className="text-[10px] leading-none font-bold px-1.5 py-[3px] rounded-md bg-gray-900 text-white">Hoy</span>
+                  : info.label && <span className={`text-[10px] leading-none font-semibold px-1 py-[3px] rounded-md max-w-full truncate ${st.pill}`}>{info.label}</span>}
+                {info.kind === 'unpaid' && <span className="text-[8px] leading-none font-bold uppercase tracking-wide">a pagar</span>}
+              </button>
+            );
+          })}
+        </div>
+        {shown && (
+          <div className="mt-3 rounded-2xl bg-[#faf7f5] px-3.5 py-3 text-[13px] text-gray-800">
+            {shown.isToday && <span className="font-bold">Hoy · </span>}{shown.text}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-x-3 gap-y-1.5 mt-3 text-[11px] text-gray-600">
+          {[['bg-[#993556]', 'Clase'], ['bg-amber-300', 'A pagar'], ['bg-green-600', 'Fuiste'], ['bg-red-500', 'Faltaste'], ['bg-gray-300', 'Sin clases']].map(([c, l]) => (
+            <span key={l} className="flex items-center gap-1.5"><span className={`w-3 h-3 rounded ${c}`} />{l}</span>
+          ))}
+          <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded ring-2 ring-gray-900" />Hoy</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mb-4">
       {/* Header + navegación mes actual / siguiente */}
@@ -1427,7 +1519,7 @@ const renderCalendarGrid = () => {
 
 };
 
-  const showGracePeriodNotice = !hasPaidThisMonth && (Number(todayKey.slice(8, 10)) <= 8) && (monthlyByType.individual?.length > 0 || monthlyByType.grupal?.length > 0 || monthlyByType.otras?.length > 0);
+  const showGracePeriodNotice = !hasPaidThisMonth && (Number(todayKey.slice(8, 10)) <= surchargeDay() - 1) && (monthlyByType.individual?.length > 0 || monthlyByType.grupal?.length > 0 || monthlyByType.otras?.length > 0);
 
 
 

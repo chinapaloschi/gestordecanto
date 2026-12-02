@@ -87,7 +87,7 @@ export function MinimalReceiptUpload({ appId, student, totalHoy, aplicaRecargo, 
     const now = new Date();
     const dueChip = aplicaRecargo
       ? { text: `Con recargo +${surchargePct()}%`, cls: 'bg-red-100 text-red-800' }
-      : { text: `Vence el ${surchargeDay()}/${now.getMonth() + 1}`, cls: 'bg-amber-100 text-amber-900' };
+      : { text: `Sin recargo hasta el ${Math.max(surchargeDay() - 1, 1)}/${now.getMonth() + 1}`, cls: 'bg-amber-100 text-amber-900' };
     return (
       <div className="bg-white rounded-3xl border border-gray-100 p-4">
         <Toast open={!!toast} kind={toast?.kind}>{toast?.text}</Toast>

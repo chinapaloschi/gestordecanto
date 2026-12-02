@@ -1,3 +1,4 @@
+import { surchargeDay } from '../utils/businessRules.js';
 export const GracePeriodNotice = ({ shouldShow }) => {
   if (!shouldShow) return null;
   return (
@@ -11,7 +12,7 @@ export const GracePeriodNotice = ({ shouldShow }) => {
         <div>
           <h3 className="font-display font-semibold text-sm text-amber-900">Aviso sobre tus clases</h3>
           <p className="text-sm text-amber-800 mt-1">
-            Estás viendo tus clases programadas hasta el día 8. La lista completa de clases del mes aparecerá aquí una vez que se procese tu pago.
+            Estás viendo tus clases programadas hasta el día {Math.max(surchargeDay() - 1, 1)}. La lista completa de clases del mes aparecerá aquí una vez que se procese tu pago.
           </p>
         </div>
       </div>

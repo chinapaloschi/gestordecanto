@@ -6,7 +6,7 @@ import { FacturaModal } from './FacturaModal.jsx';
 import { PostPaymentActionsModal } from './PostPaymentActionsModal.jsx';
 import { formatMoneyAr } from '../utils/money.js';
 import { surchargeApplies, withSurcharge, getLateSurchargeRate } from '../utils/lateSurcharge.js';
-import { surchargePct } from '../utils/businessRules.js';
+import { surchargePct, surchargeDay } from '../utils/businessRules.js';
 import { formatDateToDDMMYYYY, mapClassTypeToSpanish } from '../utils/classHelpers.js';
 
 const PAYMENT_METHODS = [
@@ -233,7 +233,7 @@ export const MarkPaymentForm = ({
               <span className="text-amber-200 text-lg">⚠️</span>
               <div>
                 <p className="text-amber-100 text-xs font-bold">Se aplica recargo del {surchargePct()}%</p>
-                <p className="text-amber-200 text-[10px]">El pago es después del día 8 del mes</p>
+                <p className="text-amber-200 text-[10px]">Se paga desde el día {surchargeDay()} del mes</p>
               </div>
               <span className="ml-auto text-amber-100 font-black text-sm">+{formatMoneyAr(totalConRecargo.recargo)}</span>
             </div>
