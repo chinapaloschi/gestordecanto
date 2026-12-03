@@ -26,7 +26,7 @@ export const Modal = ({ isOpen, onClose, title, footer, children, size = 'xl' })
   // página, el encabezado y las pestañas fijas del portal le pasaban por
   // encima (tapaban la × y los botones de abajo de la entrada).
   const node = (
-    <div className="fixed inset-0 z-[200] bg-gray-900/50 p-0 sm:p-4 flex items-end sm:items-center sm:justify-center">
+    <div role="dialog" aria-modal="true" className="fixed inset-x-0 top-0 z-[200] bg-gray-900/50 p-0 sm:p-4 flex items-end sm:items-center sm:justify-center" style={{ height: '100lvh', minHeight: '100%' }}>
       <div className={`relative bg-white w-full ${width} rounded-t-3xl sm:rounded-2xl shadow-2xl border border-gray-200 flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden`}>
         <div className="sm:hidden flex justify-center pt-2 pb-1 flex-shrink-0"><span className="w-10 h-1 rounded-full bg-gray-300" /></div>
         {(title || hasClose) && (

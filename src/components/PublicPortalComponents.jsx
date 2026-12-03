@@ -402,7 +402,7 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
                 QR de abajo. Ahora es solo la imagen, sin texto propio ni
                 overlay, con su contención explícita. */}
             <div className="relative h-36 sm:h-72 overflow-hidden">
-              <img src="/images/entrada-fondo.jpg" alt="" className="absolute inset-0 w-full h-full object-cover object-center sm:object-top" />
+              <img src="/images/entrada-fondo.jpg" alt="" className="absolute inset-0 w-full h-full object-cover object-[center_33%] sm:object-top" />
               <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#18151b] to-transparent" />
             </div>
 
