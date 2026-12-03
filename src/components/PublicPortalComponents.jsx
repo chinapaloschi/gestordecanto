@@ -401,15 +401,15 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
                 que el recorte de 192px, se desbordaba sobre la sección del
                 QR de abajo. Ahora es solo la imagen, sin texto propio ni
                 overlay, con su contención explícita. */}
-            <div className="relative h-72 overflow-hidden">
-              <img src="/images/entrada-fondo.jpg" alt="" className="absolute inset-0 w-full h-full object-cover object-top" />
+            <div className="relative h-36 sm:h-72 overflow-hidden">
+              <img src="/images/entrada-fondo.jpg" alt="" className="absolute inset-0 w-full h-full object-cover object-center sm:object-top" />
               <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#18151b] to-transparent" />
             </div>
 
-            <div className="flex justify-center px-6 pt-6">
+            <div className="flex justify-center px-6 pt-3 sm:pt-6">
               {qrCache[selectedTicket.id] ? (
                 <div className="bg-white rounded-2xl p-4 shadow-lg">
-                  <img src={qrCache[selectedTicket.id]} alt="QR Code" className="w-48 h-48" />
+                  <img src={qrCache[selectedTicket.id]} alt="QR Code" className="w-44 h-44 sm:w-48 sm:h-48" />
                 </div>
               ) : qrErrors[selectedTicket.id] ? (
                 <div className="w-56 h-56 bg-white rounded-2xl shadow-lg flex flex-col items-center justify-center gap-2 text-sm text-red-600 px-4 text-center">
@@ -424,7 +424,7 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
               )}
             </div>
 
-            <div className="text-center mt-5">
+            <div className="text-center mt-3 sm:mt-5">
               <p className="font-ticket text-[10px] tracking-[0.25em] uppercase text-rose-400">Entrada</p>
               <p className="font-ticket text-3xl font-bold tracking-wide mt-0.5">
                 N° {selectedTicket.ticketNumber ?? selectedTicket.id.slice(0, 6)}
@@ -436,7 +436,7 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
               )}
             </div>
 
-            <div className="px-6 mt-6 text-left">
+            <div className="px-6 mt-4 sm:mt-6 text-left">
               <label className="block text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-1.5">
                 {selectedTicket.guestName ? 'Editar nombre del invitado' : 'Nombre del invitado (opcional)'}
               </label>
@@ -448,6 +448,7 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
                 value={guestNameDraft}
                 onChange={(e) => setGuestNameDraft(e.target.value)}
                 onBlur={handleSaveGuestName}
+                onFocus={(e) => { const el = e.currentTarget; setTimeout(() => { try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch {} }, 350); }}
                 placeholder="¿Quién va a usar esta entrada?"
                 maxLength={80}
                 className="input-dark-theme w-full px-3 py-2.5 rounded-lg text-sm placeholder-gray-500"
@@ -457,7 +458,7 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
               </p>
             </div>
 
-            <div className="px-6 pt-6 pb-7 flex gap-2.5">
+            <div className="px-6 pt-4 sm:pt-6 pb-6 sm:pb-7 flex gap-2.5">
               <button onClick={() => handleShareOrDownload('download', selectedTicket, student.name)} disabled={loading} className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-white/10 hover:bg-white/15 text-white text-sm font-semibold transition disabled:opacity-50">
                 <IconDownload /> {loading ? 'Generando...' : 'Descargar'}
               </button>
