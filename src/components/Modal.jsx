@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 export const Modal = ({ isOpen, onClose, title, footer, children, size = 'xl' }) => {
   if (!isOpen) return null;
@@ -21,8 +22,11 @@ export const Modal = ({ isOpen, onClose, title, footer, children, size = 'xl' })
   const hasClose = typeof onClose === 'function';
   // Celular: hoja que sube desde abajo, sin barra vacía arriba ni botón
   // "Cerrar" repetido abajo (ya está la ×). Escritorio: igual que antes.
-  return (
-    <div className="fixed inset-0 z-50 bg-gray-900/50 p-0 sm:p-4 flex items-end sm:items-center sm:justify-center">
+  // Se dibuja directo en <body>: si quedaba adentro del contenido de la
+  // página, el encabezado y las pestañas fijas del portal le pasaban por
+  // encima (tapaban la × y los botones de abajo de la entrada).
+  const node = (
+    <div className="fixed inset-0 z-[200] bg-gray-900/50 p-0 sm:p-4 flex items-end sm:items-center sm:justify-center">
       <div className={`relative bg-white w-full ${width} rounded-t-3xl sm:rounded-2xl shadow-2xl border border-gray-200 flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden`}>
         <div className="sm:hidden flex justify-center pt-2 pb-1 flex-shrink-0"><span className="w-10 h-1 rounded-full bg-gray-300" /></div>
         {(title || hasClose) && (
@@ -60,6 +64,7 @@ export const Modal = ({ isOpen, onClose, title, footer, children, size = 'xl' })
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
 };
 
 export const ModalHeader = ({ icon = "💬", iconNode = null, title = "", subtitle = "" }) => (
