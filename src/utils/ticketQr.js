@@ -94,7 +94,11 @@ export async function generateComposedTicketImage(qrData, eventInfo, logoSrc, ba
 
     const cardWidth = 750;
     const flyerHeight = Math.round(cardWidth * (bgImage.naturalHeight / bgImage.naturalWidth));
-    const footerHeight = 430;
+    // QR grande (más de la mitad del ancho) para que se lea fácil en la
+    // puerta, incluso desde una pantalla con poco brillo o una foto impresa.
+    const qrSize = 440;
+    const qrPad = 22;
+    const footerHeight = 50 + 56 + (qrSize + qrPad * 2) + 56 + 40;
     const cardHeight = flyerHeight + footerHeight;
 
     const finalCanvas = document.createElement('canvas');
@@ -108,7 +112,7 @@ export async function generateComposedTicketImage(qrData, eventInfo, logoSrc, ba
     ctx.fillStyle = '#170f0c';
     ctx.fillRect(0, flyerHeight, cardWidth, footerHeight);
 
-    let y = flyerHeight + 44;
+    let y = flyerHeight + 50;
 
     // El nombre del invitado va primero, pegado a "20 HORAS" del afiche --
     // es lo que Javier pidió para poder identificar de un vistazo quién usa
@@ -116,28 +120,26 @@ export async function generateComposedTicketImage(qrData, eventInfo, logoSrc, ba
     if (eventInfo.attendee) {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#f5efe4';
-      ctx.font = '24px Georgia, "Times New Roman", serif';
+      ctx.font = '30px Georgia, "Times New Roman", serif';
       ctx.fillText(eventInfo.attendee.toUpperCase(), cardWidth / 2, y);
-      y += 50;
+      y += 56;
     }
 
-    const qrSize = 210;
     const qrCodeWithLogoUrl = await generateQrWithLogo(qrData, logoSrc, qrSize * 2);
     if (!qrCodeWithLogoUrl) throw new Error("Falló la generación del QR con logo.");
     const qrImage = await loadImage(qrCodeWithLogoUrl);
 
-    const qrPad = 14;
     const qrBoxSize = qrSize + qrPad * 2;
     const qrBoxX = (cardWidth - qrBoxSize) / 2;
     ctx.fillStyle = '#ffffff';
-    roundRectPath(ctx, qrBoxX, y, qrBoxSize, qrBoxSize, 18);
+    roundRectPath(ctx, qrBoxX, y, qrBoxSize, qrBoxSize, 26);
     ctx.fill();
     ctx.drawImage(qrImage, qrBoxX + qrPad, y + qrPad, qrSize, qrSize);
-    y += qrBoxSize + 40;
+    y += qrBoxSize + 56;
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#e3c17e';
-    ctx.font = 'bold 28px Georgia, "Times New Roman", serif';
+    ctx.font = 'bold 36px Georgia, "Times New Roman", serif';
     ctx.fillText(eventInfo.ticketNumber ? `ENTRADA N° ${eventInfo.ticketNumber}` : 'ENTRADA', cardWidth / 2, y);
 
     return finalCanvas.toDataURL('image/png');
