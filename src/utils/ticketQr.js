@@ -93,12 +93,16 @@ export async function generateComposedTicketImage(qrData, eventInfo, logoSrc, ba
     const bgImage = await loadImage(backgroundSrc);
 
     const cardWidth = 750;
-    const flyerHeight = Math.round(cardWidth * (bgImage.naturalHeight / bgImage.naturalWidth));
-    // QR grande (más de la mitad del ancho) para que se lea fácil en la
-    // puerta, incluso desde una pantalla con poco brillo o una foto impresa.
-    const qrSize = 440;
-    const qrPad = 22;
-    const footerHeight = 50 + 56 + (qrSize + qrPad * 2) + 56 + 40;
+    // Del afiche se usa hasta un poco después de "20 HORAS" (se saca la
+    // última franja de butacas vacías) para que la imagen completa tenga
+    // proporción de pantalla de celular (~1:2) y no se corte el logo de
+    // arriba al abrirla en WhatsApp/Fotos.
+    const srcCropH = Math.round(bgImage.naturalHeight * 0.955);
+    const flyerHeight = Math.round(cardWidth * (srcCropH / bgImage.naturalWidth));
+    // QR grande (casi la mitad del ancho) para que se lea fácil en la puerta.
+    const qrSize = 350;
+    const qrPad = 18;
+    const footerHeight = 40 + 46 + (qrSize + qrPad * 2) + 46 + 18;
     const cardHeight = flyerHeight + footerHeight;
 
     const finalCanvas = document.createElement('canvas');
@@ -106,13 +110,13 @@ export async function generateComposedTicketImage(qrData, eventInfo, logoSrc, ba
     finalCanvas.height = cardHeight;
     const ctx = finalCanvas.getContext('2d');
 
-    ctx.drawImage(bgImage, 0, 0, cardWidth, flyerHeight);
+    ctx.drawImage(bgImage, 0, 0, bgImage.naturalWidth, srcCropH, 0, 0, cardWidth, flyerHeight);
 
     // Franja inferior, mismo tono oscuro/cálido que las sombras del afiche.
     ctx.fillStyle = '#170f0c';
     ctx.fillRect(0, flyerHeight, cardWidth, footerHeight);
 
-    let y = flyerHeight + 50;
+    let y = flyerHeight + 40;
 
     // El nombre del invitado va primero, pegado a "20 HORAS" del afiche --
     // es lo que Javier pidió para poder identificar de un vistazo quién usa
@@ -122,7 +126,7 @@ export async function generateComposedTicketImage(qrData, eventInfo, logoSrc, ba
       ctx.fillStyle = '#f5efe4';
       ctx.font = '30px Georgia, "Times New Roman", serif';
       ctx.fillText(eventInfo.attendee.toUpperCase(), cardWidth / 2, y);
-      y += 56;
+      y += 46;
     }
 
     const qrCodeWithLogoUrl = await generateQrWithLogo(qrData, logoSrc, qrSize * 2);
@@ -135,11 +139,11 @@ export async function generateComposedTicketImage(qrData, eventInfo, logoSrc, ba
     roundRectPath(ctx, qrBoxX, y, qrBoxSize, qrBoxSize, 26);
     ctx.fill();
     ctx.drawImage(qrImage, qrBoxX + qrPad, y + qrPad, qrSize, qrSize);
-    y += qrBoxSize + 56;
+    y += qrBoxSize + 46;
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#e3c17e';
-    ctx.font = 'bold 36px Georgia, "Times New Roman", serif';
+    ctx.font = 'bold 32px Georgia, "Times New Roman", serif';
     ctx.fillText(eventInfo.ticketNumber ? `ENTRADA N° ${eventInfo.ticketNumber}` : 'ENTRADA', cardWidth / 2, y);
 
     return finalCanvas.toDataURL('image/png');
