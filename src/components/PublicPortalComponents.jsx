@@ -163,7 +163,7 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
   const generateOneQr = React.useCallback(async (ticketId, eventId) => {
     try {
       const url = `${location.origin}/${ROUTES.TICKET}?e=${encodeURIComponent(eventId||'')}&t=${encodeURIComponent(ticketId)}&a=${encodeURIComponent(appId)}`;
-      const dataUrl = await generateQrWithLogo(url, '/logo.png', 256);
+      const dataUrl = await generateQrWithLogo(url, '/logo.png', 600); // más resolución: se ve nítido aunque se muestre grande
       setQrCache(prev => ({ ...prev, [ticketId]: dataUrl }));
       setQrErrors(prev => { const next = { ...prev }; delete next[ticketId]; return next; });
     } catch (e) {
@@ -401,7 +401,7 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
                 que el recorte de 192px, se desbordaba sobre la sección del
                 QR de abajo. Ahora es solo la imagen, sin texto propio ni
                 overlay, con su contención explícita. */}
-            <div className="relative h-28 sm:h-72 overflow-hidden">
+            <div className="relative h-20 sm:h-60 overflow-hidden">
               <img src="/images/entrada-fondo.jpg" alt="" className="absolute inset-0 w-full h-full object-cover object-[center_30%] sm:object-top" />
               <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#18151b] to-transparent" />
             </div>
@@ -409,7 +409,7 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
             <div className="flex justify-center px-6 pt-3 sm:pt-6">
               {qrCache[selectedTicket.id] ? (
                 <div className="bg-white rounded-2xl p-3 sm:p-4 shadow-lg">
-                  <img src={qrCache[selectedTicket.id]} alt="QR Code" className="w-40 h-40 sm:w-48 sm:h-48" />
+                  <img src={qrCache[selectedTicket.id]} alt="QR Code" className="block w-[min(72vw,300px)] h-[min(72vw,300px)] sm:w-72 sm:h-72" />
                 </div>
               ) : qrErrors[selectedTicket.id] ? (
                 <div className="w-56 h-56 bg-white rounded-2xl shadow-lg flex flex-col items-center justify-center gap-2 text-sm text-red-600 px-4 text-center">
