@@ -399,6 +399,22 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // VIDEOS Y FOTOS DE LA MUESTRA (MuestraMedia.jsx). Nada que ver con
+    // las entradas: colecciones aparte. El alumno solo puede marcar que lo
+    // vio / lo descargó; todo lo demás lo escribe el staff.
+    match /artifacts/{appId}/studentMedia/{studentId}/items/{eventId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow create, delete: if isStaff();
+      allow update: if isStaff() ||
+                    (isPublicAppPath(appId) && request.auth != null &&
+                     request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['viewedAt', 'lastViewedAt', 'views', 'downloadedAt']));
+    }
+    match /artifacts/{appId}/eventMedia/{eventId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow write: if isStaff();
+    }
+
     // ===================================================================
     // -------------------- REGLAS GENERALES (AL FINAL) ------------------
     // ===================================================================

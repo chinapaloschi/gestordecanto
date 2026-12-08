@@ -12,6 +12,7 @@ import { formatDateToDDMMYYYY } from '../utils/classHelpers.js';
 import { ROUTES, scanUrl } from '../constants.js';
 import { dataUrlToFile, generateQrWithLogo, generateComposedTicketImage } from '../utils/ticketQr.js';
 import { getLocalToday } from '../utils/dateHelpers.js';
+import { MuestraMediaModal } from './MuestraMedia.jsx';
 
 const toCsvLine = (arr) => arr.map(v => {
   const s = String(v ?? "").replace(/"/g, '""');
@@ -999,6 +1000,7 @@ export const EventDetailModal = ({ isOpen, onClose, event, db, appId, showMessag
   const [saving, setSaving] = React.useState(false);
   const [showManageTickets, setShowManageTickets] = React.useState(false);
   const [showScanQR, setShowScanQR] = React.useState(false);
+  const [showMedia, setShowMedia] = React.useState(false);
   const [studentForTickets, setStudentForTickets] = React.useState(null);
 
   const [selectedStudentId, setSelectedStudentId] = React.useState('');
@@ -1514,6 +1516,9 @@ const handleExportTicketsCSV = async () => {
                 <button onClick={()=> setShowScanQR(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg text-white bg-gray-900 hover:bg-black shadow-sm transition">
                   <IconQrCode /> Escanear
                 </button>
+                <button onClick={()=> setShowMedia(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg text-white bg-[#993556] hover:bg-[#72243E] shadow-sm transition">
+                  🎬 Videos y fotos
+                </button>
                 <button onClick={handleShareScanLink} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg text-gray-700 bg-gray-100 hover:bg-gray-200 border border-gray-200 shadow-sm transition">
                   <IconShare /> Link Escaneo
                 </button>
@@ -1710,6 +1715,7 @@ const handleExportTicketsCSV = async () => {
 
       <ManageTicketsModal isOpen={showManageTickets} onClose={()=> setShowManageTickets(false)} db={db} appId={appId} event={localEvent} showMessage={showMessage} />
       <ScanTicketsView isOpen={showScanQR} onClose={()=> setShowScanQR(false)} db={db} appId={appId} event={localEvent} showMessage={showMessage} />
+      {showMedia && <MuestraMediaModal isOpen={showMedia} onClose={()=> setShowMedia(false)} db={db} appId={appId} event={localEvent} showMessage={showMessage} />}
       
       <StudentTicketsViewerModal
         isOpen={!!studentForTickets}

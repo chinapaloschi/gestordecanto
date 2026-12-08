@@ -72,6 +72,17 @@ service firebase.storage {
       allow delete: if request.auth != null && isPublicAppPath(appId);
     }
 
+    // VIDEOS Y FOTOS DE LA MUESTRA (MuestraMedia.jsx): sube solo el staff.
+    // El alumno los ve con la URL de descarga (lleva token propio).
+    match /artifacts/{appId}/muestras/{eventId}/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow create, update: if isStaff()
+                     && request.resource.size < 4 * 1024 * 1024 * 1024
+                     && (request.resource.contentType.matches('video/.*') ||
+                         request.resource.contentType.matches('image/.*'));
+      allow delete: if isStaff();
+    }
+
     // --- REGLA PARA LENCERÍA (CON EL AJUSTE PARA GALERÍAS) ---
     // Permite lectura pública de todas las fotos, pero solo el staff puede subir/borrar.
     match /artifacts/{appId}/lenceriaStock/{itemId}/{allPaths=**} {
