@@ -607,7 +607,7 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
 
                                 const isToday = date.toDateString() === new Date().toDateString();
                                 const bgColorClass = isFullDayBlocked ? 'bg-gray-100' : (isToday ? 'bg-rose-50/30' : 'bg-white');
-                                const classes = scheduledClasses.filter(c => c.classDate === formattedDate && parseInt(c.startTime.split(':')[0]) >= 13 && (c.isPaid || c.monthlyPaymentRefId) && (c.status === 'scheduled' || !c.status));
+                                const classes = scheduledClasses.filter(c => c.classDate === formattedDate && parseInt(c.startTime.split(':')[0]) >= 13 && (c.status === 'scheduled' || !c.status)); // igual que la mañana: las sueltas sin pagar también se ven (con "a cobrar")
                                 const groupedClasses = groupClassesForWeeklyView(classes);
                                 const cancelledClasses = isFullDayBlocked
                                     ? scheduledClasses.filter(c => c.classDate === formattedDate && parseInt(c.startTime.split(':')[0]) >= 13 && c.status === 'cancelled')
