@@ -79,8 +79,51 @@ const uploadFile = (path, file, onProgress) => new Promise((resolve, reject) => 
 });
 
 // =====================================================================
+// ADMIN: selector de alumnos (uno o varios)
+// =====================================================================
+const PeoplePicker = ({ people, value = [], onDone, onCancel, allowGroup = false, title = 'Elegí a quién va' }) => {
+  const [sel, setSel] = React.useState(() => new Set(value));
+  const [q, setQ] = React.useState('');
+  const list = people.filter(p => !q || norm(p.name).includes(norm(q)));
+  const toggle = (id) => setSel(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const allOn = list.length > 0 && list.every(p => sel.has(p.id));
+  return (
+    <div className="w-full mt-2 rounded-xl border border-[#993556]/30 bg-rose-50/40 p-2.5" onClick={(e) => e.stopPropagation()}>
+      <div className="flex items-center gap-2 mb-2">
+        <p className="text-[11px] font-bold text-[#72243E] flex-1">{title}</p>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar…" className="w-32 px-2 py-1 rounded-lg border border-gray-200 text-xs bg-white" />
+      </div>
+      <div className="flex flex-wrap gap-1.5 mb-2">
+        <button type="button" onClick={() => setSel(prev => { const n = new Set(prev); list.forEach(p => allOn ? n.delete(p.id) : n.add(p.id)); n.delete('grupo'); return n; })}
+          className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white border border-gray-200 text-gray-700">{allOn ? 'Quitar todos' : 'Elegir todos'}</button>
+        {allowGroup && (
+          <button type="button" onClick={() => onDone(['grupo'])} className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white border border-gray-200 text-gray-700">📸 Foto grupal (la ven todos)</button>
+        )}
+      </div>
+      <div className="max-h-44 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+        {list.map(p => (
+          <label key={p.id} className="flex items-center gap-2 py-1 text-xs text-gray-800 cursor-pointer">
+            <input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} className="accent-[#993556]" />
+            <span className="truncate">{p.name}</span>
+          </label>
+        ))}
+        {list.length === 0 && <p className="text-xs text-gray-400 py-2">Nadie coincide con la búsqueda.</p>}
+      </div>
+      <div className="flex justify-end gap-2 mt-2">
+        <button type="button" onClick={onCancel} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600">Cancelar</button>
+        <button type="button" onClick={() => onDone([...sel].filter(x => x !== 'grupo'))} disabled={sel.size === 0}
+          className="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-[#993556] disabled:opacity-40">Listo ({[...sel].filter(x => x !== 'grupo').length})</button>
+      </div>
+    </div>
+  );
+};
+
+// =====================================================================
 // ADMIN: pestaña "Videos y fotos" de la muestra
 // =====================================================================
+// Cada archivo se sube UNA vez a Storage y se anota en el doc de cada alumno
+// elegido. Video para un solo alumno -> "video" (su video; uno nuevo lo
+// reemplaza). Video para varios -> se suma a "videos" de cada uno (grupales).
 export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessage }) => {
   const eventId = event?.id;
   const eventTitle = event?.title || 'Muestra';
@@ -92,11 +135,13 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
     .map(p => ({ id: p.id || p.studentId, name: p.name || p.studentName || 'Sin nombre' }))
     .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })), [event]);
   const peopleKey = people.map(p => p.id).join(',');
+  const nameOf = (id) => people.find(p => p.id === id)?.name || '';
 
   const [meta, setMeta] = React.useState({});
   const [items, setItems] = React.useState({});
   const [queue, setQueue] = React.useState([]);
   const [expanded, setExpanded] = React.useState(null);
+  const [picking, setPicking] = React.useState(null); // key de la cola o "share:<path>"
   const [dragOver, setDragOver] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const fileRef = React.useRef(null);
@@ -104,6 +149,8 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
   const runningRef = React.useRef(false);
   const itemsRef = React.useRef({});
   itemsRef.current = items;
+  const metaRef = React.useRef({});
+  metaRef.current = meta;
 
   React.useEffect(() => {
     if (!isOpen || !db || !appId || !eventId) return;
@@ -120,28 +167,67 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, db, appId, eventId, peopleKey]);
 
+  // Cuántos alumnos (o la grupal) usan un archivo: para no borrarlo de Storage
+  // mientras alguien más lo tenga.
+  const refCount = (path) => {
+    let n = 0;
+    for (const it of Object.values(itemsRef.current)) {
+      if (!it) continue;
+      if (it.video?.path === path) n++;
+      n += (it.videos || []).filter(v => v.path === path).length;
+      n += (it.photos || []).filter(v => v.path === path).length;
+    }
+    n += (metaRef.current?.groupPhotos || []).filter(v => v.path === path).length;
+    return n;
+  };
+  const whoHas = (path) => people.filter(p => {
+    const it = items[p.id]; if (!it) return false;
+    return it.video?.path === path || (it.videos || []).some(v => v.path === path) || (it.photos || []).some(v => v.path === path);
+  });
+
   const addFiles = (fileList, forceGroup = false) => {
     const arr = Array.from(fileList || []);
     if (!arr.length) return;
     const now = Date.now();
     const next = arr.map((file, i) => {
       const kind = kindOf(file);
-      let target = '';
-      if (kind && forceGroup && kind === 'photo') target = 'grupo';
+      let targets = [];
+      if (kind && forceGroup && kind === 'photo') targets = ['grupo'];
       else if (kind) {
         const m = matchParticipant(file.name, people);
-        if (m) target = m.id;
-        else if (kind === 'photo' && /grup|todos|elenco/i.test(file.name)) target = 'grupo';
+        if (m) targets = [m.id];
+        else if (kind === 'photo' && /grup|todos|elenco/i.test(file.name)) targets = ['grupo'];
       }
-      return { key: `${now}_${i}_${file.name}`, file, kind, target, status: kind ? 'pending' : 'invalid', progress: 0, error: '' };
+      return { key: `${now}_${i}_${file.name}`, file, kind, targets, status: kind ? 'pending' : 'invalid', progress: 0, error: '' };
     });
     setQueue(q => [...q, ...next]);
+  };
+
+  // Anota un archivo ya subido en el/los alumnos elegidos.
+  const attach = async (entry, kind, targets, forceShared = false) => {
+    const mRef = doc(db, mediaMetaPath(appId, eventId));
+    await setDoc(mRef, { eventId, eventTitle, eventDate, updatedAt: serverTimestamp() }, { merge: true });
+    if (targets.includes('grupo')) { await setDoc(mRef, { groupPhotos: arrayUnion(entry) }, { merge: true }); return; }
+    const shared = forceShared || targets.length > 1;
+    for (const sid of targets) {
+      const ref = doc(db, mediaItemPath(appId, sid, eventId));
+      const base = { studentId: sid, studentName: nameOf(sid), eventId, eventTitle, eventDate, updatedAt: serverTimestamp() };
+      if (kind === 'video' && !shared) {
+        const prev = itemsRef.current[sid]?.video;
+        await setDoc(ref, { ...base, video: entry }, { merge: true });
+        if (prev?.path && prev.path !== entry.path && refCount(prev.path) <= 1) { try { await deleteObject(stRef(storage, prev.path)); } catch {} }
+      } else if (kind === 'video') {
+        await setDoc(ref, { ...base, videos: arrayUnion(entry) }, { merge: true });
+      } else {
+        await setDoc(ref, { ...base, photos: arrayUnion(entry) }, { merge: true });
+      }
+    }
   };
 
   // Sube de a un archivo por vez (los videos pesan; en paralelo se traba la conexión).
   React.useEffect(() => {
     if (runningRef.current) return;
-    const job = queue.find(j => j.status === 'pending' && j.target);
+    const job = queue.find(j => j.status === 'pending' && j.targets.length && picking !== j.key);
     if (!job || !db || !appId || !eventId) return;
     runningRef.current = true;
     const setJob = (patch) => setQueue(q => q.map(j => (j.key === job.key ? { ...j, ...patch } : j)));
@@ -149,25 +235,11 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
       setJob({ status: 'uploading', progress: 0 });
       try {
         const safe = job.file.name.replace(/[^\w.\-]+/g, '_');
-        const path = `artifacts/${appId}/muestras/${eventId}/${job.target}/${Date.now()}_${safe}`;
+        const folder = job.targets.length === 1 ? job.targets[0] : 'compartidos';
+        const path = `artifacts/${appId}/muestras/${eventId}/${folder}/${Date.now()}_${safe}`;
         const url = await uploadFile(path, job.file, (p) => setJob({ progress: p }));
-        const entry = { url, path, name: job.file.name, size: job.file.size, type: job.file.type || guessType(job.file.name), uploadedAt: Date.now() };
-        const metaRef = doc(db, mediaMetaPath(appId, eventId));
-        await setDoc(metaRef, { eventId, eventTitle, eventDate, updatedAt: serverTimestamp() }, { merge: true });
-        if (job.target === 'grupo') {
-          await setDoc(metaRef, { groupPhotos: arrayUnion(entry) }, { merge: true });
-        } else {
-          const person = people.find(p => p.id === job.target);
-          const ref = doc(db, mediaItemPath(appId, job.target, eventId));
-          const base = { studentId: job.target, studentName: person?.name || '', eventId, eventTitle, eventDate, updatedAt: serverTimestamp() };
-          if (job.kind === 'video') {
-            const prev = itemsRef.current[job.target]?.video;
-            await setDoc(ref, { ...base, video: entry }, { merge: true });
-            if (prev?.path && prev.path !== path) { try { await deleteObject(stRef(storage, prev.path)); } catch {} }
-          } else {
-            await setDoc(ref, { ...base, photos: arrayUnion(entry) }, { merge: true });
-          }
-        }
+        const entry = { url, path, name: job.file.name, size: job.file.size, type: job.file.type || guessType(job.file.name), uploadedAt: Date.now(), ...(job.targets.length > 1 ? { shared: true } : {}) };
+        await attach(entry, job.kind, job.targets);
         setJob({ status: 'done', progress: 1 });
       } catch (e) {
         console.error('Subida falló:', e);
@@ -178,40 +250,58 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queue, db, appId, eventId]);
+  }, [queue, picking, db, appId, eventId]);
 
-  const setTarget = (key, target) => setQueue(q => q.map(j => (j.key === key ? { ...j, target, status: j.status === 'error' ? 'pending' : j.status } : j)));
+  const setTargets = (key, targets) => setQueue(q => q.map(j => (j.key === key ? { ...j, targets, status: j.status === 'error' ? 'pending' : j.status } : j)));
   const retry = (key) => setQueue(q => q.map(j => (j.key === key ? { ...j, status: 'pending', error: '', progress: 0 } : j)));
   const dropJob = (key) => setQueue(q => q.filter(j => j.key !== key || j.status === 'uploading'));
   const clearDone = () => setQueue(q => q.filter(j => j.status !== 'done' && j.status !== 'invalid'));
+  const targetLabel = (t) => !t.length ? '' : t[0] === 'grupo' ? '📸 Foto grupal' : t.length === 1 ? nameOf(t[0]) : `${t.length} alumnos`;
 
-  const removeVideo = async (pid) => {
-    const v = items[pid]?.video;
-    if (!v || !(await appConfirm('¿Borrar este video? El alumno deja de verlo.'))) return;
+  // Sumar alumnos a algo ya subido (sin volver a subirlo).
+  const shareWith = async (entry, kind, ids) => {
+    const add = ids.filter(id => !whoHas(entry.path).some(p => p.id === id));
+    if (!add.length) { setPicking(null); return; }
     try {
-      await updateDoc(doc(db, mediaItemPath(appId, pid, eventId)), { video: deleteField(), updatedAt: serverTimestamp() });
-      if (v.path) { try { await deleteObject(stRef(storage, v.path)); } catch {} }
-      say('Video borrado');
-    } catch (e) { console.error(e); say(`No se pudo borrar: ${e.message}`, 'error'); }
+      const e2 = { ...entry, shared: true };
+      // para los que se suman, un video siempre entra como video grupal
+      // (nunca pisa "su video" propio)
+      await attach(e2, kind, add, true);
+      say(`Agregado a ${add.length} alumno(s)`);
+    } catch (e) { console.error(e); say(`Error: ${e.message}`, 'error'); }
+    setPicking(null);
   };
-  const removePhoto = async (pid, ph) => {
-    if (!(await appConfirm('¿Borrar esta foto?'))) return;
+
+  const removeEntry = async (pid, field, entry) => {
+    const others = whoHas(entry.path).filter(p => p.id !== pid).length;
+    const msg = others ? `¿Quitárselo a ${nameOf(pid)}? Los otros ${others} lo siguen teniendo.` : '¿Borrar este archivo? El alumno deja de verlo.';
+    if (!(await appConfirm(msg))) return;
     try {
-      if (pid === 'grupo') await updateDoc(doc(db, mediaMetaPath(appId, eventId)), { groupPhotos: arrayRemove(ph) });
-      else await updateDoc(doc(db, mediaItemPath(appId, pid, eventId)), { photos: arrayRemove(ph), updatedAt: serverTimestamp() });
-      if (ph.path) { try { await deleteObject(stRef(storage, ph.path)); } catch {} }
+      const ref = doc(db, mediaItemPath(appId, pid, eventId));
+      if (field === 'video') await updateDoc(ref, { video: deleteField(), updatedAt: serverTimestamp() });
+      else await updateDoc(ref, { [field]: arrayRemove(entry), updatedAt: serverTimestamp() });
+      if (!others && entry.path && refCount(entry.path) <= 1) { try { await deleteObject(stRef(storage, entry.path)); } catch {} }
+      say(others ? 'Quitado' : 'Borrado');
+    } catch (e) { console.error(e); say(`No se pudo: ${e.message}`, 'error'); }
+  };
+  const removeGroupPhoto = async (ph) => {
+    if (!(await appConfirm('¿Borrar esta foto grupal?'))) return;
+    try {
+      await updateDoc(doc(db, mediaMetaPath(appId, eventId)), { groupPhotos: arrayRemove(ph) });
+      if (ph.path && refCount(ph.path) <= 1) { try { await deleteObject(stRef(storage, ph.path)); } catch {} }
       say('Foto borrada');
     } catch (e) { console.error(e); say(`No se pudo borrar: ${e.message}`, 'error'); }
   };
 
-  const hasMaterial = (pid) => !!(items[pid]?.video || (items[pid]?.photos || []).length);
+  const vidsOf = (it) => [...(it?.video ? [it.video] : []), ...((it?.videos) || [])];
+  const hasMaterial = (pid) => !!(vidsOf(items[pid]).length || (items[pid]?.photos || []).length);
   const withMaterial = people.filter(p => hasMaterial(p.id));
-  const withVideo = people.filter(p => items[p.id]?.video);
+  const withVideo = people.filter(p => vidsOf(items[p.id]).length);
   const viewed = people.filter(p => items[p.id]?.viewedAt);
   const published = meta?.published === true;
   const groupPhotos = Array.isArray(meta?.groupPhotos) ? meta.groupPhotos : [];
-  const uploading = queue.some(j => j.status === 'uploading' || (j.status === 'pending' && j.target));
-  const unassigned = queue.filter(j => j.status === 'pending' && !j.target);
+  const uploading = queue.some(j => j.status === 'uploading' || (j.status === 'pending' && j.targets.length));
+  const unassigned = queue.filter(j => j.status === 'pending' && !j.targets.length);
 
   const notify = async (ids, body) => {
     if (!ids.length) return 0;
@@ -254,6 +344,32 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
 
   if (!isOpen) return null;
   const pct = people.length ? Math.round((withVideo.length / people.length) * 100) : 0;
+
+  const EntryTile = ({ pid, field, entry, isVideo }) => {
+    const others = whoHas(entry.path).filter(p => p.id !== pid);
+    const pk = `share:${pid}:${entry.path}`;
+    return (
+      <div className="flex flex-col gap-1 w-full">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {isVideo
+            ? <video src={entry.url} controls playsInline preload="metadata" className="w-full max-w-sm rounded-lg bg-black" />
+            : <a href={entry.url} target="_blank" rel="noreferrer"><img src={entry.url} alt="" className="h-16 w-16 object-cover rounded-lg border border-gray-100" loading="lazy" /></a>}
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="text-gray-500 truncate max-w-[220px]">{isVideo ? (field === 'video' ? '🎬 Su video' : '🎬 Video grupal') : '🖼️'} {entry.name}</span>
+            {others.length > 0 && <span className="text-[11px] text-[#72243E]">También: {others.map(o => o.name).join(', ')}</span>}
+            <span className="flex gap-3">
+              <button onClick={() => setPicking(picking === pk ? null : pk)} className="text-[#993556] font-semibold">+ Agregar alumnos</button>
+              <button onClick={() => removeEntry(pid, field, entry)} className="text-red-600 font-semibold">{others.length ? 'Quitar' : 'Borrar'}</button>
+            </span>
+          </div>
+        </div>
+        {picking === pk && (
+          <PeoplePicker people={people.filter(p => p.id !== pid && !others.some(o => o.id === p.id))} title="¿Quiénes más aparecen?"
+            onCancel={() => setPicking(null)} onDone={(ids) => shareWith(entry, isVideo ? 'video' : 'photo', ids)} />
+        )}
+      </div>
+    );
+  };
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="2xl" footer={<></>}>
@@ -299,7 +415,7 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
           className={`cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition ${dragOver ? 'border-[#993556] bg-rose-50' : 'border-gray-300 hover:border-[#993556]/60 bg-white'}`}>
           <div className="text-2xl">⬆️</div>
           <p className="text-sm font-semibold text-gray-800 mt-1">Arrastrá acá todos los videos y fotos juntos</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">o tocá para elegirlos. Si el archivo se llama como el alumno (ej. "Perez Juan.mp4") se asigna solo.</p>
+          <p className="text-[11px] text-gray-500 mt-0.5">o tocá para elegirlos. Si el archivo se llama como el alumno (ej. "Perez Juan.mp4") se asigna solo. Las fotos y videos de varios se asignan a todos los que aparecen.</p>
           <input ref={fileRef} type="file" multiple accept="video/*,image/*" className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
         </div>
 
@@ -313,7 +429,7 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
               </p>
               <button onClick={clearDone} className="text-[11px] font-semibold text-gray-500 hover:text-gray-800">Limpiar subidos</button>
             </div>
-            <div className="max-h-72 overflow-y-auto divide-y divide-gray-50">
+            <div className="max-h-96 overflow-y-auto divide-y divide-gray-50">
               {queue.map(j => (
                 <div key={j.key} className="px-3 py-2 flex flex-wrap items-center gap-2 text-xs">
                   <span className="w-5 text-center">{j.kind === 'video' ? '🎬' : j.kind === 'photo' ? '🖼️' : '⚠️'}</span>
@@ -321,14 +437,12 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
                   {j.status === 'invalid' ? (
                     <span className="text-red-600 font-semibold">No es video ni foto</span>
                   ) : j.status === 'pending' || j.status === 'error' ? (
-                    <select value={j.target} onChange={(e) => setTarget(j.key, e.target.value)}
-                      className={`max-w-[190px] px-2 py-1 rounded-lg border text-xs ${j.target ? 'border-gray-200' : 'border-amber-400 bg-amber-50 text-amber-800'}`}>
-                      <option value="">¿De quién es?</option>
-                      {j.kind === 'photo' && <option value="grupo">📸 Foto grupal (todos)</option>}
-                      {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
+                    <button onClick={() => setPicking(picking === j.key ? null : j.key)}
+                      className={`max-w-[200px] truncate px-2 py-1 rounded-lg border text-xs ${j.targets.length ? 'border-gray-200 text-gray-700' : 'border-amber-400 bg-amber-50 text-amber-800 font-semibold'}`}>
+                      {j.targets.length ? `${targetLabel(j.targets)} ✎` : '¿De quién es? ▾'}
+                    </button>
                   ) : (
-                    <span className="text-gray-500 truncate max-w-[190px]">{j.target === 'grupo' ? 'Foto grupal' : (people.find(p => p.id === j.target)?.name || '')}</span>
+                    <span className="text-gray-500 truncate max-w-[200px]" title={j.targets.map(nameOf).join(', ')}>{targetLabel(j.targets)}</span>
                   )}
                   <span className="w-24 text-right">
                     {j.status === 'uploading' && (
@@ -338,11 +452,16 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
                       </span>
                     )}
                     {j.status === 'done' && <span className="text-emerald-600 font-semibold">✓ Listo</span>}
-                    {j.status === 'pending' && (j.target ? <span className="text-gray-400">En espera</span> : <span className="text-amber-700 font-semibold">Asignar</span>)}
+                    {j.status === 'pending' && (j.targets.length ? <span className="text-gray-400">En espera</span> : <span className="text-amber-700 font-semibold">Asignar</span>)}
                     {j.status === 'error' && <button onClick={() => retry(j.key)} className="text-red-600 font-semibold underline" title={j.error}>Reintentar</button>}
                   </span>
                   {(j.status === 'pending' || j.status === 'error' || j.status === 'invalid') && (
                     <button onClick={() => dropJob(j.key)} className="text-gray-300 hover:text-red-600" aria-label="Quitar">✕</button>
+                  )}
+                  {picking === j.key && (
+                    <PeoplePicker people={people} value={j.targets.filter(t => t !== 'grupo')} allowGroup={j.kind === 'photo'}
+                      title={j.kind === 'video' ? '¿Quiénes están en este video?' : '¿Quiénes están en esta foto?'}
+                      onCancel={() => setPicking(null)} onDone={(ids) => { setTargets(j.key, ids); setPicking(null); }} />
                   )}
                 </div>
               ))}
@@ -354,8 +473,8 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
         {/* Fotos grupales */}
         <div className="rounded-2xl border border-gray-100 bg-white p-3">
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-bold uppercase tracking-widest text-gray-400">Fotos grupales ({groupPhotos.length}) · las ven todos</p>
-            <button onClick={() => groupRef.current?.click()} className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-gray-700 bg-gray-100 hover:bg-gray-200">+ Subir foto grupal</button>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-gray-400">Fotos de todo el elenco ({groupPhotos.length}) · las ven todos</p>
+            <button onClick={() => groupRef.current?.click()} className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-gray-700 bg-gray-100 hover:bg-gray-200">+ Subir</button>
             <input ref={groupRef} type="file" multiple accept="image/*" className="hidden" onChange={(e) => { addFiles(e.target.files, true); e.target.value = ''; }} />
           </div>
           {groupPhotos.length > 0 && (
@@ -363,7 +482,7 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
               {groupPhotos.map(ph => (
                 <div key={ph.path || ph.url} className="relative">
                   <a href={ph.url} target="_blank" rel="noreferrer"><img src={ph.url} alt="" className="h-16 w-16 object-cover rounded-lg border border-gray-100" loading="lazy" /></a>
-                  <button onClick={() => removePhoto('grupo', ph)} className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white border border-gray-200 text-[10px] text-gray-500 hover:text-red-600" aria-label="Borrar">✕</button>
+                  <button onClick={() => removeGroupPhoto(ph)} className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white border border-gray-200 text-[10px] text-gray-500 hover:text-red-600" aria-label="Borrar">✕</button>
                 </div>
               ))}
             </div>
@@ -373,50 +492,39 @@ export const MuestraMediaModal = ({ isOpen, onClose, db, appId, event, showMessa
         {/* Lista de alumnos */}
         <div className="rounded-2xl border border-gray-100 bg-white overflow-hidden">
           <div className="hidden sm:flex px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-gray-400 border-b border-gray-100">
-            <span className="flex-1">Alumno</span><span className="w-20 text-center">Video</span><span className="w-16 text-center">Fotos</span><span className="w-20 text-center">Visto</span>
+            <span className="flex-1">Alumno</span><span className="w-20 text-center">Videos</span><span className="w-16 text-center">Fotos</span><span className="w-20 text-center">Visto</span>
           </div>
           {people.length === 0 && <p className="p-4 text-xs text-gray-400 text-center">Esta muestra no tiene alumnos cargados.</p>}
           {people.map(p => {
             const it = items[p.id] || {};
             const photos = Array.isArray(it.photos) ? it.photos : [];
+            const extra = Array.isArray(it.videos) ? it.videos : [];
+            const nV = (it.video ? 1 : 0) + extra.length;
             const open = expanded === p.id;
             return (
               <div key={p.id} className="border-b border-gray-50 last:border-b-0">
                 <button onClick={() => setExpanded(open ? null : p.id)} className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-gray-50">
                   <span className="w-8 h-8 rounded-full bg-rose-100 text-[#72243E] text-[11px] font-bold grid place-items-center flex-shrink-0">{initials(p.name)}</span>
                   <span className="flex-1 min-w-0 truncate text-sm text-gray-900">{p.name}</span>
-                  <span className={`w-20 text-center text-xs font-semibold ${it.video ? 'text-emerald-600' : 'text-amber-600'}`}>{it.video ? `✓ ${fmtSize(it.video.size)}` : 'Falta'}</span>
+                  <span className={`w-20 text-center text-xs font-semibold ${nV ? 'text-emerald-600' : 'text-amber-600'}`}>{nV ? `✓ ${nV}` : 'Falta'}</span>
                   <span className={`w-16 text-center text-xs ${photos.length ? 'text-emerald-600 font-semibold' : 'text-gray-300'}`}>{photos.length || '—'}</span>
                   <span className={`w-20 text-center text-[11px] ${it.viewedAt ? 'text-emerald-600' : 'text-gray-300'}`}>
                     {it.viewedAt ? `👁 ${it.views || 1}×${it.downloadedAt ? ' · ⬇' : ''}` : '—'}
                   </span>
                 </button>
                 {open && (
-                  <div className="px-3 pb-3 sm:pl-12 space-y-2">
-                    {it.video ? (
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <video src={it.video.url} controls playsInline preload="metadata" className="w-full max-w-sm rounded-lg bg-black" />
-                        <span className="text-gray-500 truncate max-w-[220px]">{it.video.name}</span>
-                        <button onClick={() => removeVideo(p.id)} className="text-red-600 font-semibold">Borrar video</button>
-                      </div>
-                    ) : <p className="text-xs text-gray-400">Sin video. Arrastralo arriba (se reemplaza si ya tenía uno).</p>}
-                    {photos.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {photos.map(ph => (
-                          <div key={ph.path || ph.url} className="relative">
-                            <a href={ph.url} target="_blank" rel="noreferrer"><img src={ph.url} alt="" className="h-16 w-16 object-cover rounded-lg border border-gray-100" loading="lazy" /></a>
-                            <button onClick={() => removePhoto(p.id, ph)} className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white border border-gray-200 text-[10px] text-gray-500 hover:text-red-600" aria-label="Borrar">✕</button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                  <div className="px-3 pb-3 sm:pl-12 space-y-3">
+                    {it.video && <EntryTile pid={p.id} field="video" entry={it.video} isVideo />}
+                    {extra.map(v => <EntryTile key={v.path} pid={p.id} field="videos" entry={v} isVideo />)}
+                    {!nV && <p className="text-xs text-gray-400">Sin video. Arrastralo arriba.</p>}
+                    {photos.map(ph => <EntryTile key={ph.path} pid={p.id} field="photos" entry={ph} />)}
                   </div>
                 )}
               </div>
             );
           })}
         </div>
-        <p className="text-[11px] text-gray-400">Recomendado: video MP4 (H.264) 1080p, fotos JPG. Subir un video nuevo para un alumno reemplaza el anterior.</p>
+        <p className="text-[11px] text-gray-400">Recomendado: video MP4 (H.264) 1080p, fotos JPG. Un video asignado a un solo alumno es "su video" (uno nuevo lo reemplaza); asignado a varios queda como video grupal para cada uno.</p>
       </div>
     </Modal>
   );
@@ -441,11 +549,11 @@ export const StudentMediaSummary = ({ db, appId, studentId }) => {
         <div key={r.id} className="flex flex-wrap items-center gap-2 text-xs py-1">
           <span className="font-semibold text-gray-800">{r.eventTitle || 'Muestra'}</span>
           <span className="text-gray-400">{fmtDate(r.eventDate)}</span>
-          <span className="text-gray-600">· {r.video ? 'video' : 'sin video'}{(r.photos || []).length ? ` + ${(r.photos || []).length} foto(s)` : ''}</span>
+          <span className="text-gray-600">· {(r.video ? 1 : 0) + (r.videos || []).length ? `${(r.video ? 1 : 0) + (r.videos || []).length} video(s)` : 'sin video'}{(r.photos || []).length ? ` + ${(r.photos || []).length} foto(s)` : ''}</span>
           <span className={r.viewedAt ? 'text-emerald-600 font-semibold' : 'text-gray-400'}>
             {r.viewedAt ? `· visto ${r.viewedAt?.toDate ? r.viewedAt.toDate().toLocaleDateString('es-AR') : ''}` : '· todavía no lo vio'}
           </span>
-          {r.video?.url && <a href={r.video.url} target="_blank" rel="noreferrer" className="text-[#993556] font-semibold underline">Ver</a>}
+          {(r.video || (r.videos || [])[0])?.url && <a href={(r.video || r.videos[0]).url} target="_blank" rel="noreferrer" className="text-[#993556] font-semibold underline">Ver</a>}
         </div>
       ))}
     </div>
@@ -541,6 +649,7 @@ const MuestraViewer = ({ row, onClose, onDownloaded }) => {
   const { item, meta } = row;
   const [photo, setPhoto] = React.useState(null);
   const own = Array.isArray(item.photos) ? item.photos : [];
+  const vids = [...(item.video ? [item.video] : []), ...(Array.isArray(item.videos) ? item.videos : [])];
   const group = Array.isArray(meta.groupPhotos) ? meta.groupPhotos : [];
   const title = item.eventTitle || meta.eventTitle || 'Muestra';
   return (
@@ -558,12 +667,15 @@ const MuestraViewer = ({ row, onClose, onDownloaded }) => {
             <p className="text-lg font-semibold text-gray-900 leading-tight">{title}</p>
             <p className="text-xs text-gray-500">{fmtDate(item.eventDate || meta.eventDate)}</p>
           </div>
-          {item.video && (<>
-            <video src={item.video.url} controls playsInline preload="metadata" poster={own[0]?.url}
-              className="w-full max-h-[50dvh] rounded-2xl bg-black" />
-            <MediaActions entry={item.video} title={title} onDownloaded={onDownloaded} />
-            <p className="text-[11px] text-gray-400 -mt-1">"Descargar" guarda el video con la calidad original. WhatsApp lo comprime al mandarlo.</p>
-          </>)}
+          {vids.map((v, i) => (
+            <div key={v.path || v.url} className="space-y-2">
+              {vids.length > 1 && <p className="text-xs font-semibold text-gray-600">{v === item.video ? 'Tu video' : `Video grupal${vids.length > 2 ? ` ${i + (item.video ? 0 : 1)}` : ''}`}</p>}
+              <video src={v.url} controls playsInline preload="metadata" poster={i === 0 ? own[0]?.url : undefined}
+                className="w-full max-h-[50dvh] rounded-2xl bg-black" />
+              <MediaActions entry={v} title={title} onDownloaded={onDownloaded} />
+            </div>
+          ))}
+          {vids.length > 0 && <p className="text-[11px] text-gray-400 -mt-1">"Descargar" guarda el video con la calidad original. WhatsApp lo comprime al mandarlo.</p>}
           {(own.length > 0 || group.length > 0) && (
             <div>
               <p className="text-xs font-semibold text-gray-600 mb-1.5">Fotos · tocá una para verla en grande</p>
@@ -608,7 +720,7 @@ export const StudentMuestraCards = ({ db, appId, studentId, preview = false }) =
       if (!alive) return;
       const today = getLocalToday();
       setRows(all
-        .filter(r => r.item.video || (r.item.photos || []).length)
+        .filter(r => r.item.video || (r.item.videos || []).length || (r.item.photos || []).length)
         .filter(r => (preview || r.meta.published === true) && (!r.meta.availableUntil || r.meta.availableUntil >= today))
         .sort((a, b) => String(b.item.eventDate).localeCompare(String(a.item.eventDate))));
     }, (e) => console.warn('studentMedia', e));
@@ -636,6 +748,7 @@ export const StudentMuestraCards = ({ db, appId, studentId, preview = false }) =
       const cover = (item.photos || [])[0]?.url || (meta.groupPhotos || [])[0]?.url;
       const isNew = !item.viewedAt;
       const nPhotos = (item.photos || []).length + (meta.groupPhotos || []).length;
+      const nVids = (item.video ? 1 : 0) + (item.videos || []).length;
       const year = String(item.eventDate || '').slice(0, 4);
       return (
         <button key={item.id} onClick={() => { setOpen(row); markViewed(row); }}
@@ -648,7 +761,7 @@ export const StudentMuestraCards = ({ db, appId, studentId, preview = false }) =
           </div>
           <div className="p-3.5">
             <p className="text-sm font-semibold text-gray-900">{isNew ? 'Ya está tu video de la muestra 🎤' : `Tu muestra ${year}`}</p>
-            <p className="text-xs text-gray-500 mt-0.5">{item.eventTitle || meta.eventTitle || 'Muestra'} · {item.video ? 'video' : ''}{item.video && nPhotos ? ' + ' : ''}{nPhotos ? `${nPhotos} foto${nPhotos === 1 ? '' : 's'}` : ''}</p>
+            <p className="text-xs text-gray-500 mt-0.5">{item.eventTitle || meta.eventTitle || 'Muestra'} · {nVids ? `${nVids} video${nVids === 1 ? '' : 's'}` : ''}{nVids && nPhotos ? ' + ' : ''}{nPhotos ? `${nPhotos} foto${nPhotos === 1 ? '' : 's'}` : ''}</p>
             <span className="mt-2.5 block w-full text-center py-2.5 rounded-xl text-sm font-semibold text-white bg-[#993556]">Ver mi muestra</span>
           </div>
         </button>
