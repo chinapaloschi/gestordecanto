@@ -65,5 +65,55 @@
       document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
       (function () { let lastTouchEnd = 0; document.addEventListener('touchend', function (e) { const now = Date.now(); if (now - lastTouchEnd <= 300) e.preventDefault(); lastTouchEnd = now; }, { passive: false }); })();
     </script>
+
+    <script>
+      // Ofrecer "Instalar app" en la página de escaneo (#/scan).
+      // Independiente de React y de ScanPage: solo agrega un cartelito arriba.
+      // Android/Chrome: botón que abre el instalador del sistema.
+      // iPhone: no existe instalación automática -> indicación de cómo hacerlo.
+      (function () {
+        var isScan = function () { return (location.hash || '').indexOf('#/scan') === 0; };
+        var installed = function () {
+          try { return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch (e) { return false; }
+        };
+        var dismissed = function () { try { return sessionStorage.getItem('scanInstallHide') === '1'; } catch (e) { return false; } };
+        var bar = null, deferred = null;
+        var hide = function () { if (bar) { bar.remove(); bar = null; } };
+        var show = function (html, onInstall) {
+          if (bar || installed() || dismissed() || !isScan()) return;
+          bar = document.createElement('div');
+          bar.setAttribute('style', 'position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 10px);z-index:99999;' +
+            'background:#d97706;color:#fff;border-radius:16px;padding:10px 12px;display:flex;align-items:center;gap:10px;' +
+            'font:600 14px system-ui,-apple-system,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)');
+          bar.innerHTML = '<img src="/icon-scan-192.png" alt="" style="width:36px;height:36px;border-radius:9px;flex:none">' +
+            '<div style="flex:1;line-height:1.25">' + html + '</div>' +
+            (onInstall ? '<button data-i style="background:#fff;color:#92400e;border:0;border-radius:10px;padding:8px 12px;font:700 13px system-ui,sans-serif">Instalar</button>' : '') +
+            '<button data-x aria-label="Cerrar" style="background:transparent;color:#fff;border:0;font-size:20px;line-height:1;padding:4px 6px">×</button>';
+          document.body.appendChild(bar);
+          var bi = bar.querySelector('[data-i]');
+          if (bi) bi.onclick = onInstall;
+          bar.querySelector('[data-x]').onclick = function () { try { sessionStorage.setItem('scanInstallHide', '1'); } catch (e) {} hide(); };
+        };
+        window.addEventListener('beforeinstallprompt', function (e) {
+          if (!isScan()) return;
+          e.preventDefault();
+          deferred = e;
+          show('Instalá la app de escaneo<br><span style="font-weight:400;font-size:12px;opacity:.9">Queda en tu pantalla con su propio ícono</span>', function () {
+            if (!deferred) return;
+            deferred.prompt();
+            deferred.userChoice.finally(function () { deferred = null; hide(); });
+          });
+        });
+        window.addEventListener('appinstalled', hide);
+        var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (isIOS) {
+          window.addEventListener('load', function () {
+            setTimeout(function () {
+              show('Para instalarla: tocá <b>Compartir</b> <span style="font-size:16px">⬆︎</span> y después <b>Agregar a inicio</b>', null);
+            }, 1200);
+          });
+        }
+      })();
+    </script>
   </body>
 </html>
