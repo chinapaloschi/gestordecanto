@@ -24,7 +24,9 @@
           "source": "/alumnos",
           "destination": "/#/checkin?a=1:786390581865:web:ed47531cf7415ae5ca18f8",
           "type": 301
-        }
+        },
+        { "source": "/escanear", "destination": "/#/scan", "type": 302 },
+        { "source": "/escaneo",  "destination": "/#/scan", "type": 302 }
       ],
       "rewrites": [
         { "source": "/sw-public.js", "destination": "/sw-public.js" },
@@ -118,7 +120,6 @@
         "**/node_modules/**"
       ],
       "cleanUrls": true,
-      
       "rewrites": [
         { "source": "/sw-public.js", "destination": "/sw-public.js" },
         { "source": "**", "destination": "/index.html" }
