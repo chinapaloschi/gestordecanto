@@ -25,8 +25,8 @@
           document.currentScript.parentNode.insertBefore(link, document.currentScript.nextSibling);
 
           // apple-touch-icon: portal público → icono regular (negro sobre blanco)
-          //                   admin/escaneo → icono inverted (blanco sobre oscuro)
-          var iconHref = (isPublic && !isScan) ? '/icon-192.png' : '/icon-192-inverted.png';
+          //                   admin → icono inverted; escaneo → icono propio (ámbar + QR)
+          var iconHref = isScan ? '/icon-scan-180.png' : (isPublic ? '/icon-192.png' : '/icon-192-inverted.png');
           var apl = document.createElement('link');
           apl.rel  = 'apple-touch-icon';
           apl.href = iconHref;
