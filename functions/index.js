@@ -1216,7 +1216,8 @@ exports.unmarkedAttendanceReminder = functions.pubsub
 // 5d) COPIA DE SEGURIDAD AUTOMÁTICA (todas las noches, 4:00 Argentina)
 // ──────────────────────────────────────────────────────────────────────────────
 // Exporta TODA la base de Firestore al bucket del proyecto, en una carpeta
-// por fecha: gs://<proyecto>.appspot.com/backups-firestore/AAAA-MM-DD
+// por fecha: gs://<proyecto>.firebasestorage.app/backups-firestore/AAAA-MM-DD
+// (el bucket viejo <proyecto>.appspot.com no existe en este proyecto)
 // Requiere (una sola vez) darle a la cuenta de servicio de App Engine el rol
 // "Cloud Datastore Import Export Admin" en IAM.
 exports.scheduledFirestoreBackup = functions
@@ -1229,7 +1230,7 @@ exports.scheduledFirestoreBackup = functions
     const dateKey = fmt.format(new Date());
     const client = new admin.firestore.v1.FirestoreAdminClient();
     const name = client.databasePath(projectId, '(default)');
-    const outputUriPrefix = `gs://${projectId}.appspot.com/backups-firestore/${dateKey}`;
+    const outputUriPrefix = `gs://${projectId}.firebasestorage.app/backups-firestore/${dateKey}`;
     try {
       const [op] = await client.exportDocuments({ name, outputUriPrefix, collectionIds: [] });
       console.log(`[Backup] Exportación iniciada: ${op.name} → ${outputUriPrefix}`);
