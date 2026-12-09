@@ -410,6 +410,34 @@ service cloud.firestore {
                      request.resource.data.diff(resource.data).affectedKeys()
                        .hasOnly(['viewedAt', 'lastViewedAt', 'views', 'downloadedAt']));
     }
+    // INSCRIPCIÓN AL CICLO SIGUIENTE (Inscripcion.jsx). La config la maneja
+    // el staff. El alumno solo puede cargar su propia respuesta, y recién
+    // desde la fecha de apertura para alumnos; el pago, el horario asignado
+    // y "liberado" los escribe solo el staff.
+    match /artifacts/{appId}/enrollments/{cycle} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow write: if isStaff();
+    }
+    match /artifacts/{appId}/enrollments/{cycle}/students/{sid} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow create: if isStaff() ||
+        (isPublicAppPath(appId) && request.auth != null
+         && request.resource.data.studentId == sid
+         && request.resource.data.choice in ['keep', 'change', 'leave']
+         && request.time >= get(/databases/$(database)/documents/artifacts/$(appId)/enrollments/$(cycle)).data.studentsOpenAt
+         && request.resource.data.keys().hasOnly(['studentId', 'studentName', 'cycle', 'choice', 'comment', 'currentSchedule', 'respondedAt', 'updatedAt', 'receiptSentAt']));
+      allow update: if isStaff() ||
+        (isPublicAppPath(appId) && request.auth != null
+         && resource.data.studentId == sid
+         && request.resource.data.studentId == sid
+         && request.resource.data.choice in ['keep', 'change', 'leave']
+         && resource.data.get('matriculaPaid', false) != true
+         && request.time >= get(/databases/$(database)/documents/artifacts/$(appId)/enrollments/$(cycle)).data.studentsOpenAt
+         && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['studentName', 'cycle', 'choice', 'comment', 'currentSchedule', 'respondedAt', 'updatedAt', 'receiptSentAt']));
+      allow delete: if isStaff();
+    }
+
     match /artifacts/{appId}/eventMedia/{eventId} {
       allow read: if isPublicAppPath(appId) || isStaff();
       allow write: if isStaff();

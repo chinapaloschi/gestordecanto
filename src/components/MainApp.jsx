@@ -52,6 +52,7 @@ import { FinancialManagementModal } from './FinancialManagementModal.jsx';
 import { LenceriaStockModal } from './LenceriaStockModal.jsx';
 
 import { MassEventsAdminModal } from './MassEvents.jsx';
+import { EnrollmentAdminModal } from './Inscripcion.jsx';
 
 // Ambas se abren desde modales gateados por `isOpen` (nunca se montan hasta
 // que se abren), así que las cargamos bajo demanda en vez de sumarlas al
@@ -404,6 +405,7 @@ const [showGlobalRepertoire, setShowGlobalRepertoire] = useState(false);
 const [showLenceriaModal, setShowLenceriaModal] = useState(false);
 
 const [showMassEventsModal, setShowMassEventsModal] = useState(false);
+const [showEnrollmentModal, setShowEnrollmentModal] = useState(false);
 const [showAvailableSlotsModal, setShowAvailableSlotsModal] = useState(false);
 const [showTrialRequestsModal, setShowTrialRequestsModal] = useState(false);
 const [showExercisePacksModal, setShowExercisePacksModal] = useState(false);
@@ -663,6 +665,7 @@ const closeAddStudentForm = useCallback(() => {
             { label: 'Eventos masivos', action: () => setShowMassEventsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg> },
             { label: 'Bloquear días', action: () => setShowBlockDaysModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M13.477 14.89A6 6 0 015.11 6.524l8.367 8.368zm1.414-1.414L6.524 5.11a6 6 0 018.367 8.367zM18 10a8 8 0 11-16 0 8 8 0 0116 0z" clipRule="evenodd"/></svg> },
             { label: 'Disponibilidad', action: () => setShowAvailableSlotsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> },
+            { label: 'Inscripción ' + (new Date().getFullYear() + 1), action: () => setShowEnrollmentModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg> },
             { label: 'Pre-inscriptos', action: () => setShowTrialRequestsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg> },
             { label: 'Ver como alumno', action: () => setShowStudentPreviewModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg> },
         ] },
@@ -2260,6 +2263,7 @@ size="full"
 
 />
 
+{showEnrollmentModal && <EnrollmentAdminModal isOpen={showEnrollmentModal} onClose={() => setShowEnrollmentModal(false)} db={db} appId={appId} students={students} scheduledClasses={scheduledClasses} showMessage={showMessage} />}
 <MassEventsAdminModal
 
   isOpen={showMassEventsModal}

@@ -10,7 +10,7 @@ import { __uploadReceiptInline__PATCH__ } from '../utils/authHelpers.js';
 import { resizeImageFile } from '../utils/imageResize.js';
 import { Toast } from './Toast.jsx';
 import { surchargePct, surchargeDay } from '../utils/businessRules.js';
-export function MinimalReceiptUpload({ appId, student, totalHoy, aplicaRecargo, onRecalculate, receipts = [], variant = 'classic', title = '', debtItems = [] }) {
+export function MinimalReceiptUpload({ appId, student, totalHoy, aplicaRecargo, onRecalculate, receipts = [], variant = 'classic', title = '', debtItems = [], chip = null, onUploaded = null }) {
   const [file, setFile] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
@@ -72,6 +72,7 @@ export function MinimalReceiptUpload({ appId, student, totalHoy, aplicaRecargo, 
       const submitReceipt = httpsCallable(getFunctions(), 'submitReceipt');
       await submitReceipt({ appId, studentId: student.id, storagePath: path, url, filename });
       notify("¡Comprobante enviado! Sandra lo revisará pronto.");
+      try { onUploaded && onUploaded(); } catch {}
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (e) {
@@ -85,7 +86,7 @@ export function MinimalReceiptUpload({ appId, student, totalHoy, aplicaRecargo, 
   const [showDetail, setShowDetail] = React.useState(false);
   if (variant === 'v2') {
     const now = new Date();
-    const dueChip = aplicaRecargo
+    const dueChip = chip ? chip : aplicaRecargo
       ? { text: `Con recargo +${surchargePct()}%`, cls: 'bg-red-100 text-red-800' }
       : { text: `Sin recargo hasta el ${Math.max(surchargeDay() - 1, 1)}/${now.getMonth() + 1}`, cls: 'bg-amber-100 text-amber-900' };
     return (

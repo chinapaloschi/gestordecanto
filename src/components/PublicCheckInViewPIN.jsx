@@ -47,6 +47,7 @@ import { MinimalReceiptUpload, ProfilePictureUploader } from './UploadComponents
 import { PublicMessages } from './PortalAlumnoComponents.jsx';
 import { MassEventsStudentSection } from './MassEvents.jsx';
 import { StudentMuestraCards } from './MuestraMedia.jsx';
+import { EnrollmentStudentCard } from './Inscripcion.jsx';
 import { ChromaticTuner } from './PitchPanel.jsx';
 import { StudentTools } from './StudentTools.jsx';
 
@@ -1879,6 +1880,9 @@ const renderCalendarGrid = () => {
 
               {/* Videos y fotos de la muestra (solo si hay material publicado) */}
               <StudentMuestraCards db={db} appId={appId} studentId={student?.id} preview={!!forcedStudent} />
+
+              {/* Inscripción al ciclo siguiente (solo si hay una activa) */}
+              <EnrollmentStudentCard db={db} appId={appId} student={student} preview={!!forcedStudent} showToast={(t, k) => showToast(t, k === 'error' ? 'error' : 'success', 3000)} />
 
               {/* Diseño nuevo: tu próxima clase primero, con Voy / No puedo */}
               {newLook && showNext && (

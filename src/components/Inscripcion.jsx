@@ -1,0 +1,509 @@
+// Inscripción al ciclo siguiente (ej. 2027).
+//
+// Los alumnos actuales, desde su portal, eligen: seguir con su horario,
+// pedir un cambio (sin ver horarios libres: se coordina por WhatsApp) o no
+// seguir. Si siguen, pagan la matrícula subiendo el comprobante.
+// El staff ve todo desde "Inscripción" en el menú del admin.
+//
+// Datos:
+//   artifacts/{appId}/enrollments/{cycle}                 configuración
+//   artifacts/{appId}/enrollments/{cycle}/students/{id}   respuesta de cada alumno
+// No toca entradas, clases ni pagos existentes.
+import React from 'react';
+import { collection as fsCollection, doc, onSnapshot, query, where, setDoc, serverTimestamp, Timestamp, deleteField } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { Modal, ModalHeader } from './Modal.jsx';
+import { MinimalReceiptUpload } from './UploadComponents.jsx';
+import { getClassTypeInfo } from '../utils/classHelpers.js';
+import { buildWhatsappLink, isValidArgWhatsappNumber } from '../utils/whatsapp.js';
+import { appConfirm, appPrompt } from '../utils/dialogs.js';
+import { getLocalToday } from '../utils/dateHelpers.js';
+
+const cfgPath = (appId, cycle) => `artifacts/${appId}/enrollments/${cycle}`;
+const respPath = (appId, cycle, sid) => `artifacts/${appId}/enrollments/${cycle}/students/${sid}`;
+
+const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const fmtMoney = (n) => new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }).format(Number(n) || 0);
+const fmtDMY = (ymd) => { const [y, m, d] = String(ymd || '').split('-'); return d ? `${Number(d)}/${Number(m)}` : ''; };
+const toDate = (v) => (v?.toDate ? v.toDate() : v ? new Date(v) : null);
+const fmtWhen = (v) => {
+  const d = toDate(v); if (!d) return '';
+  return `${DAYS[d.getDay()].toLowerCase()} ${d.getDate()}/${d.getMonth() + 1} a las ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+const nameOf = (s) => s?.name || s?.fullName || 'Sin nombre';
+
+// Horario actual: el día+hora+tipo que más se repite en sus clases de las
+// últimas semanas y las próximas. Si tiene dos por semana, devuelve los dos.
+export const currentScheduleFrom = (classes = []) => {
+  const today = getLocalToday();
+  const from = new Date(); from.setDate(from.getDate() - 35);
+  const fromStr = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
+  const counts = new Map();
+  for (const c of classes) {
+    if (!c?.classDate || !c?.startTime || c.status === 'cancelled') continue;
+    if (c.classDate < fromStr) continue;
+    const dow = new Date(`${c.classDate}T12:00:00`).getDay();
+    const key = `${dow}|${c.startTime}|${c.studentType || 'individual'}`;
+    const prev = counts.get(key) || { n: 0, future: false };
+    counts.set(key, { n: prev.n + 1, future: prev.future || c.classDate >= today });
+  }
+  const list = [...counts.entries()].map(([k, v]) => { const [dow, time, type] = k.split('|'); return { dow: Number(dow), time, type, ...v }; })
+    .sort((a, b) => b.n - a.n);
+  if (!list.length) return null;
+  const top = list.filter(x => x.n >= Math.max(2, list[0].n / 2)).slice(0, 3);
+  const chosen = top.length ? top : [list[0]];
+  chosen.sort((a, b) => ((a.dow + 6) % 7) - ((b.dow + 6) % 7) || a.time.localeCompare(b.time));
+  const label = chosen.map(x => `${DAYS[x.dow]} ${x.time}`).join(' y ');
+  const typeLabel = getClassTypeInfo(chosen[0].type)?.label || '';
+  return { label, typeLabel, full: typeLabel ? `${label} · ${typeLabel}` : label };
+};
+
+const useActiveEnrollment = (db, appId) => {
+  const [cfg, setCfg] = React.useState(null);
+  React.useEffect(() => {
+    if (!db || !appId) return;
+    return onSnapshot(query(fsCollection(db, `artifacts/${appId}/enrollments`), where('active', '==', true)),
+      (s) => { const d = s.docs.map(x => ({ id: x.id, ...x.data() })).sort((a, b) => String(b.cycle).localeCompare(String(a.cycle)))[0]; setCfg(d || null); },
+      () => setCfg(null));
+  }, [db, appId]);
+  return cfg;
+};
+
+const useNow = (ms = 30000) => {
+  const [now, setNow] = React.useState(() => Date.now());
+  React.useEffect(() => { const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t); }, [ms]);
+  return now;
+};
+
+// =====================================================================
+// PORTAL DEL ALUMNO
+// =====================================================================
+export const EnrollmentStudentCard = ({ db, appId, student, preview = false, showToast }) => {
+  const cfg = useActiveEnrollment(db, appId);
+  const [resp, setResp] = React.useState(undefined);
+  const [classes, setClasses] = React.useState([]);
+  const [mode, setMode] = React.useState(null); // 'change' | 'leave' | null
+  const [comment, setComment] = React.useState('');
+  const [editing, setEditing] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const now = useNow(preview ? 60000 : 30000);
+  const sid = student?.id;
+  const cycle = cfg?.id;
+  const toast = (t, k) => { try { showToast && showToast(t, k); } catch {} };
+
+  React.useEffect(() => {
+    if (!db || !appId || !cycle || !sid) return;
+    return onSnapshot(doc(db, respPath(appId, cycle, sid)), (s) => setResp(s.exists() ? s.data() : null), () => setResp(null));
+  }, [db, appId, cycle, sid]);
+  React.useEffect(() => {
+    if (!db || !appId || !sid || !cycle) return;
+    return onSnapshot(query(fsCollection(db, `artifacts/${appId}/scheduledClasses`), where('studentId', '==', sid)),
+      (s) => setClasses(s.docs.map(d => d.data())), () => setClasses([]));
+  }, [db, appId, sid, cycle]);
+
+  const sched = React.useMemo(() => currentScheduleFrom(classes), [classes]);
+  if (!cfg || !sid || resp === undefined) return null;
+
+  const openAt = toDate(cfg.studentsOpenAt)?.getTime() || 0;
+  const announceDays = Number(cfg.announceDays ?? 7);
+  const today = getLocalToday();
+  const deadline = cfg.payDeadline || '';
+  const fee = Number(cfg.fee) || 0;
+  const isOpen = now >= openAt;
+  if (!isOpen && now < openAt - announceDays * 86400000) return null;
+  if (!resp && deadline && today > deadline) return null;
+  if (resp && deadline) { const end = new Date(`${deadline}T12:00:00`); end.setDate(end.getDate() + 45); if (Date.now() > end.getTime() && resp.matriculaPaid) return null; }
+
+  const save = async (choice, extra = {}) => {
+    if (preview) { toast('Vista previa: no se guarda nada.', 'info'); return; }
+    setSaving(true);
+    try {
+      await setDoc(doc(db, respPath(appId, cycle, sid)), {
+        studentId: sid, studentName: nameOf(student), cycle, choice,
+        comment: extra.comment || '', currentSchedule: sched?.full || '',
+        respondedAt: resp?.respondedAt || serverTimestamp(), updatedAt: serverTimestamp(),
+      }, { merge: true });
+      setMode(null); setEditing(false); setComment('');
+    } catch (e) { console.error(e); toast('No se pudo guardar. Probá de nuevo.', 'error'); }
+    finally { setSaving(false); }
+  };
+  const markReceipt = async () => {
+    if (preview) return;
+    try { await setDoc(doc(db, respPath(appId, cycle, sid)), { receiptSentAt: serverTimestamp(), updatedAt: serverTimestamp() }, { merge: true }); } catch {}
+  };
+
+  const Head = ({ badge }) => (
+    <div className="bg-[#993556] text-white px-4 py-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold opacity-80">Ciclo {cycle}</span>
+        {badge}
+      </div>
+      <p className="text-base font-semibold leading-tight mt-0.5">{cfg.title || `Inscripción ${cycle}`}</p>
+    </div>
+  );
+  const SchedBox = () => (
+    <div className="rounded-2xl bg-rose-50 px-3 py-2.5 text-sm text-gray-900 flex items-center gap-2">
+      <span>📅</span>
+      <span>{sched ? <><b className="font-semibold">{sched.label}</b>{sched.typeLabel ? ` · ${sched.typeLabel}` : ''}</> : 'Tu horario lo confirmamos por WhatsApp'}</span>
+    </div>
+  );
+  const wrap = (children, strong = false) => (
+    <div className={`rounded-3xl overflow-hidden bg-white ${strong ? 'border-2 border-[#993556]' : 'border border-gray-100'}`}>{children}</div>
+  );
+
+  // ---- Antes de abrir: aviso con cuenta regresiva ----
+  if (!isOpen) {
+    const diff = Math.max(0, openAt - now);
+    const d = Math.floor(diff / 86400000), h = Math.floor((diff % 86400000) / 3600000), m = Math.floor((diff % 3600000) / 60000);
+    return wrap(<>
+      <Head />
+      <div className="p-4 space-y-3">
+        <p className="text-sm text-gray-700">Abre para alumnos del estudio el <b>{fmtWhen(cfg.studentsOpenAt)}</b>, antes que el público.</p>
+        <div className="flex justify-center gap-6 py-1">
+          {[[d, 'días'], [h, 'horas'], [m, 'min']].map(([v, l]) => (
+            <div key={l} className="text-center"><p className="text-2xl font-semibold text-gray-900 tabular-nums leading-none">{v}</p><p className="text-[11px] text-gray-500 mt-1">{l}</p></div>
+          ))}
+        </div>
+        <SchedBox />
+        <p className="text-xs text-gray-500">Ese día vas a poder confirmar que seguís con tu horario.</p>
+      </div>
+    </>);
+  }
+
+  const paidBlock = (
+    <div className="space-y-2">
+      {resp?.matriculaPaid ? (
+        <div className="rounded-2xl bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800"><b>✓ Matrícula {cycle} pagada.</b> ¡Ya estás inscripto/a!</div>
+      ) : (<>
+        <p className="text-sm text-gray-700">Para confirmar tu lugar, pagá la matrícula {cycle} de <b>${fmtMoney(fee)}</b>{deadline ? <> hasta el <b>{fmtDMY(deadline)}</b></> : null}. Si no se paga a tiempo, el horario se libera.</p>
+        {resp?.receiptSentAt && <div className="rounded-2xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900"><b>🕐 Comprobante enviado.</b> Lo revisamos y te avisamos.</div>}
+        {!preview && (
+          <MinimalReceiptUpload appId={appId} student={student} totalHoy={fee} variant="v2" title={`Matrícula ${cycle}`}
+            chip={{ text: deadline ? `Hasta el ${fmtDMY(deadline)}` : 'Matrícula', cls: 'bg-amber-100 text-amber-900' }}
+            receipts={[]} onUploaded={markReceipt} />
+        )}
+      </>)}
+    </div>
+  );
+
+  // ---- Ya respondió ----
+  if (resp && resp.choice && !editing) {
+    const canEdit = !resp.matriculaPaid && !resp.released;
+    if (resp.released) {
+      return wrap(<><Head /><div className="p-4 text-sm text-gray-700">Tu reserva para {cycle} se liberó porque no se registró el pago de la matrícula. Si querés seguir, escribinos por WhatsApp.</div></>);
+    }
+    if (resp.choice === 'leave') {
+      return wrap(<><Head /><div className="p-4 space-y-2">
+        <p className="text-sm text-gray-700">Nos contaste que en {cycle} no vas a seguir. ¡Gracias por este año! 💛</p>
+        {canEdit && <button onClick={() => setEditing(true)} className="text-xs font-semibold text-[#993556]">Cambié de idea</button>}
+      </div></>);
+    }
+    if (resp.choice === 'change' && !resp.assignedSchedule) {
+      return wrap(<><Head badge={<span className="text-[11px] font-semibold bg-white/20 px-2 py-0.5 rounded-full">Pedido enviado</span>} /><div className="p-4 space-y-2">
+        <p className="text-sm text-gray-800"><b>Recibimos tu pedido de cambio de horario.</b> Te escribimos por WhatsApp para coordinarlo.</p>
+        {resp.comment ? <p className="text-xs text-gray-500">Tu comentario: “{resp.comment}”</p> : null}
+        {canEdit && <button onClick={() => setEditing(true)} className="text-xs font-semibold text-[#993556]">Cambiar mi respuesta</button>}
+      </div></>);
+    }
+    const finalSched = resp.assignedSchedule || sched?.full || resp.currentSchedule || '';
+    return wrap(<>
+      <Head badge={resp.matriculaPaid ? <span className="text-[11px] font-semibold bg-emerald-400 text-emerald-950 px-2 py-0.5 rounded-full">Inscripto/a</span> : <span className="text-[11px] font-semibold bg-amber-300 text-amber-950 px-2 py-0.5 rounded-full">Falta la matrícula</span>} />
+      <div className="p-4 space-y-3">
+        <div className="text-center">
+          <div className="w-11 h-11 rounded-full bg-emerald-50 text-emerald-600 grid place-items-center mx-auto text-xl">✓</div>
+          <p className="text-base font-semibold text-gray-900 mt-1.5">Tu lugar {cycle} está reservado</p>
+          {finalSched && <p className="text-sm text-gray-600">{finalSched}</p>}
+        </div>
+        {paidBlock}
+        {canEdit && <button onClick={() => setEditing(true)} className="text-xs font-semibold text-[#993556]">Cambiar mi respuesta</button>}
+      </div>
+    </>, !resp.matriculaPaid);
+  }
+
+  // ---- Abierto, sin responder (o editando) ----
+  return wrap(<>
+    <Head badge={<span className="text-[11px] font-semibold bg-amber-300 text-amber-950 px-2 py-0.5 rounded-full">Abierto</span>} />
+    <div className="p-4 space-y-3">
+      {mode === null && (<>
+        <p className="text-sm font-semibold text-gray-900">¿Seguís en {cycle} con tu horario?</p>
+        <SchedBox />
+        <button disabled={saving} onClick={() => save('keep')} className="w-full py-3 rounded-2xl text-sm font-semibold text-white bg-[#993556] active:bg-[#72243E] disabled:opacity-60">
+          {saving ? 'Guardando…' : 'Sí, sigo con mi horario'}
+        </button>
+        <button onClick={() => setMode('change')} className="w-full py-3 rounded-2xl text-sm font-semibold text-gray-800 bg-white border border-gray-300">Quiero cambiar de horario</button>
+        <button onClick={() => setMode('leave')} className="w-full text-xs text-gray-500 py-1">No voy a seguir en {cycle}</button>
+        {editing && <button onClick={() => setEditing(false)} className="w-full text-xs text-gray-400">Cancelar</button>}
+      </>)}
+      {mode === 'change' && (<>
+        <p className="text-sm font-semibold text-gray-900">Pedir cambio de horario</p>
+        <p className="text-xs text-gray-500">Contanos qué te queda mejor y te escribimos por WhatsApp para coordinarlo.</p>
+        <textarea value={comment} onChange={(e) => setComment(e.target.value.slice(0, 300))} rows={3} placeholder="Ej.: desde marzo salgo del trabajo a las 19"
+          className="w-full rounded-2xl border border-gray-200 p-3 text-base focus:outline-none focus:ring-2 focus:ring-rose-200" />
+        <button disabled={saving} onClick={() => save('change', { comment: comment.trim() })} className="w-full py-3 rounded-2xl text-sm font-semibold text-white bg-[#993556] disabled:opacity-60">{saving ? 'Enviando…' : 'Enviar pedido'}</button>
+        <button onClick={() => setMode(null)} className="w-full text-xs text-gray-500">Volver</button>
+      </>)}
+      {mode === 'leave' && (<>
+        <p className="text-sm text-gray-800">¿Confirmás que en {cycle} no vas a seguir? Tu horario va a quedar libre.</p>
+        <button disabled={saving} onClick={() => save('leave')} className="w-full py-3 rounded-2xl text-sm font-semibold text-white bg-gray-800 disabled:opacity-60">{saving ? 'Guardando…' : 'Sí, no sigo'}</button>
+        <button onClick={() => setMode(null)} className="w-full text-xs text-gray-500">Volver</button>
+      </>)}
+    </div>
+  </>, true);
+};
+
+// =====================================================================
+// ADMIN
+// =====================================================================
+const toLocalInput = (v) => {
+  const d = toDate(v); if (!d) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const STATUS = {
+  keepPaid: { label: 'Inscripto/a', cls: 'bg-emerald-50 text-emerald-700' },
+  keep: { label: 'Sigue · falta pagar', cls: 'bg-amber-50 text-amber-800' },
+  keepSent: { label: 'Sigue · comprobante enviado', cls: 'bg-sky-50 text-sky-800' },
+  change: { label: 'Pide cambio', cls: 'bg-rose-50 text-[#72243E]' },
+  leave: { label: 'No sigue', cls: 'bg-gray-100 text-gray-600' },
+  released: { label: 'Liberado', cls: 'bg-gray-100 text-gray-500 line-through' },
+  none: { label: 'Sin responder', cls: 'bg-orange-50 text-orange-700' },
+};
+const statusOf = (r) => {
+  if (!r || !r.choice) return 'none';
+  if (r.released) return 'released';
+  if (r.choice === 'leave') return 'leave';
+  if (r.choice === 'change' && !r.assignedSchedule) return 'change';
+  if (r.matriculaPaid) return 'keepPaid';
+  return r.receiptSentAt ? 'keepSent' : 'keep';
+};
+
+export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = [], scheduledClasses = [], showMessage }) => {
+  const say = (t, k = 'success') => { try { showMessage && showMessage(t, k); } catch {} };
+  const nextYear = String(new Date().getFullYear() + 1);
+  const [cycle, setCycle] = React.useState(nextYear);
+  const [cfg, setCfg] = React.useState(undefined);
+  const [form, setForm] = React.useState(null);
+  const [resps, setResps] = React.useState({});
+  const [filter, setFilter] = React.useState('all');
+  const [q, setQ] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [showCfg, setShowCfg] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isOpen || !db || !appId) return;
+    return onSnapshot(doc(db, cfgPath(appId, cycle)), (s) => setCfg(s.exists() ? s.data() : null), () => setCfg(null));
+  }, [isOpen, db, appId, cycle]);
+  React.useEffect(() => {
+    if (!isOpen || !db || !appId) return;
+    return onSnapshot(fsCollection(db, `${cfgPath(appId, cycle)}/students`), (s) => {
+      const m = {}; s.docs.forEach(d => { m[d.id] = d.data(); }); setResps(m);
+    }, () => setResps({}));
+  }, [isOpen, db, appId, cycle]);
+  React.useEffect(() => {
+    if (cfg === undefined) return;
+    const y = Number(cycle) - 1;
+    setForm({
+      title: cfg?.title || `Inscripción ${cycle}`,
+      studentsOpenAt: cfg ? toLocalInput(cfg.studentsOpenAt) : `${y}-12-21T09:00`,
+      publicOpenAt: cfg ? toLocalInput(cfg.publicOpenAt) : `${y}-12-22T09:00`,
+      fee: cfg?.fee ?? 50000,
+      payDeadline: cfg?.payDeadline || `${y}-12-31`,
+      announceDays: cfg?.announceDays ?? 7,
+      active: cfg?.active ?? true,
+    });
+    if (!cfg) setShowCfg(true);
+  }, [cfg, cycle]);
+
+  const classesBy = React.useMemo(() => {
+    const m = new Map();
+    for (const c of scheduledClasses || []) { if (!c?.studentId) continue; if (!m.has(c.studentId)) m.set(c.studentId, []); m.get(c.studentId).push(c); }
+    return m;
+  }, [scheduledClasses]);
+  const rows = React.useMemo(() => (students || [])
+    .filter(s => s && !s.isArchived)
+    .map(s => ({ s, r: resps[s.id] || null, sched: currentScheduleFrom(classesBy.get(s.id) || []) }))
+    .map(x => ({ ...x, st: statusOf(x.r) }))
+    .sort((a, b) => nameOf(a.s).localeCompare(nameOf(b.s), 'es', { sensitivity: 'base' })), [students, resps, classesBy]);
+
+  const count = (k) => rows.filter(x => (Array.isArray(k) ? k.includes(x.st) : x.st === k)).length;
+  const unpaidKeep = rows.filter(x => ['keep', 'keepSent'].includes(x.st));
+  const pastDeadline = cfg?.payDeadline && getLocalToday() > cfg.payDeadline;
+  const FILTERS = [
+    ['all', 'Todos', rows.length], ['none', 'Sin responder', count('none')], ['change', 'Piden cambio', count('change')],
+    ['unpaid', 'Falta pagar', unpaidKeep.length], ['keepPaid', 'Inscriptos', count('keepPaid')], ['leave', 'No siguen', count(['leave', 'released'])],
+  ];
+  const visible = rows.filter(x => {
+    if (q && !nameOf(x.s).toLowerCase().includes(q.toLowerCase())) return false;
+    if (filter === 'all') return true;
+    if (filter === 'unpaid') return ['keep', 'keepSent'].includes(x.st);
+    if (filter === 'leave') return ['leave', 'released'].includes(x.st);
+    return x.st === filter;
+  });
+
+  const saveCfg = async () => {
+    if (!form) return;
+    const a = new Date(form.studentsOpenAt), b = new Date(form.publicOpenAt);
+    if (isNaN(a) || isNaN(b)) { say('Revisá las fechas.', 'error'); return; }
+    if (b < a) { say('El público tiene que abrir después que los alumnos.', 'error'); return; }
+    setBusy(true);
+    try {
+      await setDoc(doc(db, cfgPath(appId, cycle)), {
+        cycle, title: form.title || `Inscripción ${cycle}`, studentsOpenAt: Timestamp.fromDate(a), publicOpenAt: Timestamp.fromDate(b),
+        fee: Number(form.fee) || 0, payDeadline: form.payDeadline, announceDays: Number(form.announceDays) || 0, active: !!form.active,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+      say('Configuración guardada'); setShowCfg(false);
+    } catch (e) { console.error(e); say(`Error: ${e.message}`, 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const patch = async (sid, data, msg) => {
+    try {
+      const st = students.find(s => s.id === sid);
+      await setDoc(doc(db, `${cfgPath(appId, cycle)}/students/${sid}`), { studentId: sid, studentName: nameOf(st), cycle, ...data, updatedAt: serverTimestamp() }, { merge: true });
+      if (msg) say(msg);
+    } catch (e) { console.error(e); say(`Error: ${e.message}`, 'error'); }
+  };
+  const setChoice = (x, choice) => patch(x.s.id, { choice, currentSchedule: x.sched?.full || '', respondedAt: x.r?.respondedAt || serverTimestamp(), byStaff: true }, 'Respuesta cargada');
+  const assign = async (x) => {
+    const v = await appPrompt(`Horario ${cycle} para ${nameOf(x.s)} (ej. "Miércoles 16:00 · Individual"):`, x.r?.assignedSchedule || '');
+    if (v === null || v === undefined) return;
+    const t = String(v).trim();
+    await patch(x.s.id, t ? { assignedSchedule: t } : { assignedSchedule: deleteField() }, t ? 'Horario asignado' : 'Horario quitado');
+  };
+  const togglePaid = async (x) => {
+    const paid = !x.r?.matriculaPaid;
+    if (!paid && !(await appConfirm('¿Desmarcar la matrícula como pagada?'))) return;
+    await patch(x.s.id, paid ? { matriculaPaid: true, paidAt: serverTimestamp(), released: false } : { matriculaPaid: false, paidAt: deleteField() }, paid ? 'Matrícula marcada como pagada' : 'Desmarcada');
+  };
+  const release = async (x) => {
+    const rel = !x.r?.released;
+    if (rel && !(await appConfirm(`¿Liberar el horario de ${nameOf(x.s)}? Va a ver en su portal que su reserva se liberó.`))) return;
+    await patch(x.s.id, { released: rel }, rel ? 'Horario liberado' : 'Reserva restaurada');
+  };
+  const releaseAllUnpaid = async () => {
+    if (!unpaidKeep.length) return;
+    if (!(await appConfirm(`¿Liberar ${unpaidKeep.length} horario(s) de quienes no pagaron la matrícula?\n\n${unpaidKeep.map(x => nameOf(x.s)).join(', ')}`))) return;
+    setBusy(true);
+    for (const x of unpaidKeep) await patch(x.s.id, { released: true });
+    setBusy(false); say(`Se liberaron ${unpaidKeep.length} horario(s)`);
+  };
+
+  const notify = async (ids, body) => {
+    if (!ids.length) { say('No hay a quién avisar.', 'info'); return; }
+    if (!(await appConfirm(`¿Mandar una notificación a ${ids.length} alumno(s)?\n\n"${body}"`))) return;
+    setBusy(true);
+    try {
+      const fn = httpsCallable(getFunctions(), 'sendPushNotification');
+      const r = await fn({ studentIds: ids, title: 'Estudio Sandra Paloschi 🎵', body, appId, url: `/#/checkin?a=${appId}` });
+      say(`Notificación enviada a ${r.data?.sent || 0} celular(es).`);
+    } catch (e) { console.error(e); say('No se pudo enviar la notificación.', 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const waLink = (x) => {
+    const raw = x.s.whatsapp || x.s.contactInfo || '';
+    if (!isValidArgWhatsappNumber(raw)) return null;
+    const first = nameOf(x.s).split(' ')[0];
+    const msg = x.st === 'change'
+      ? `Hola ${first}! Vimos tu pedido de cambio de horario para ${cycle}${x.r?.comment ? ` ("${x.r.comment}")` : ''}. Te podemos ofrecer: `
+      : x.st === 'none' ? `Hola ${first}! Ya está abierta la inscripción ${cycle} en tu portal del estudio. ¿Seguís con tu horario? `
+      : `Hola ${first}! Te recordamos que para confirmar tu lugar en ${cycle} falta la matrícula de $${fmtMoney(cfg?.fee)}${cfg?.payDeadline ? ` (hasta el ${fmtDMY(cfg.payDeadline)})` : ''}. La podés pagar desde tu portal subiendo el comprobante.`;
+    return buildWhatsappLink(raw, msg);
+  };
+
+  if (!isOpen) return null;
+  const opened = cfg && Date.now() >= (toDate(cfg.studentsOpenAt)?.getTime() || 0);
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} size="2xl" footer={<></>}>
+      <ModalHeader icon="📝" title={`Inscripción ${cycle}`} subtitle={cfg ? `Alumnos: ${fmtWhen(cfg.studentsOpenAt)} · Público: ${fmtWhen(cfg.publicOpenAt)}` : 'Sin configurar todavía'} />
+      <div className="py-3 space-y-4">
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select value={cycle} onChange={(e) => setCycle(e.target.value)} className="px-2 py-1.5 rounded-lg border border-gray-200 text-sm">
+            {[Number(nextYear) - 1, Number(nextYear), Number(nextYear) + 1].map(y => <option key={y} value={String(y)}>Ciclo {y}</option>)}
+          </select>
+          {cfg && <span className={`text-[11px] font-semibold px-2 py-1 rounded-full ${cfg.active ? (opened ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800') : 'bg-gray-100 text-gray-500'}`}>
+            {!cfg.active ? 'Desactivada (los alumnos no la ven)' : opened ? 'Abierta para alumnos' : `Se anuncia ${cfg.announceDays ?? 7} días antes`}
+          </span>}
+          <button onClick={() => setShowCfg(v => !v)} className="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200">⚙ Configurar</button>
+        </div>
+
+        {showCfg && form && (
+          <div className="rounded-2xl border border-gray-200 bg-gray-50 p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-gray-700">
+            <label className="flex flex-col gap-1">Abre para alumnos<input type="datetime-local" value={form.studentsOpenAt} onChange={(e) => setForm(f => ({ ...f, studentsOpenAt: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
+            <label className="flex flex-col gap-1">Abre para el público<input type="datetime-local" value={form.publicOpenAt} onChange={(e) => setForm(f => ({ ...f, publicOpenAt: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
+            <label className="flex flex-col gap-1">Matrícula ($)<input type="number" min="0" value={form.fee} onChange={(e) => setForm(f => ({ ...f, fee: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
+            <label className="flex flex-col gap-1">Pagar hasta<input type="date" value={form.payDeadline} onChange={(e) => setForm(f => ({ ...f, payDeadline: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
+            <label className="flex flex-col gap-1">Mostrar el aviso desde (días antes)<input type="number" min="0" max="60" value={form.announceDays} onChange={(e) => setForm(f => ({ ...f, announceDays: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
+            <label className="flex items-center gap-2 mt-5"><input type="checkbox" checked={!!form.active} onChange={(e) => setForm(f => ({ ...f, active: e.target.checked }))} className="accent-[#993556]" /> Activa (los alumnos la ven en su portal)</label>
+            <div className="sm:col-span-2 flex justify-end gap-2">
+              {cfg && <button onClick={() => setShowCfg(false)} className="px-3 py-2 rounded-lg text-xs font-semibold text-gray-600">Cancelar</button>}
+              <button onClick={saveCfg} disabled={busy} className="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#993556] disabled:opacity-50">{cfg ? 'Guardar' : `Crear inscripción ${cycle}`}</button>
+            </div>
+          </div>
+        )}
+
+        {cfg && (<>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            {[['Inscriptos', count('keepPaid'), 'text-emerald-700'], ['Falta pagar', unpaidKeep.length, 'text-amber-700'], ['Piden cambio', count('change'), 'text-[#993556]'], ['No siguen', count(['leave', 'released']), 'text-gray-500'], ['Sin responder', count('none'), 'text-orange-600']].map(([l, n, c]) => (
+              <div key={l} className="rounded-xl bg-gray-50 px-3 py-2 text-center"><p className={`text-xl font-bold tabular-nums ${c}`}>{n}</p><p className="text-[11px] text-gray-500">{l}</p></div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button disabled={busy} onClick={() => notify(rows.filter(x => x.st === 'none').map(x => x.s.id), `Ya podés confirmar tu lugar para ${cycle} desde tu portal 🎵`)} className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-[#993556] disabled:opacity-50">🔔 Avisar a los {count('none')} sin responder</button>
+            <button disabled={busy} onClick={() => notify(unpaidKeep.map(x => x.s.id), `Recordá pagar la matrícula ${cycle} para confirmar tu lugar${cfg.payDeadline ? ` (hasta el ${fmtDMY(cfg.payDeadline)})` : ''}`)} className="px-3 py-2 rounded-xl text-xs font-bold text-[#72243E] bg-white border border-[#993556]/30 disabled:opacity-50">💳 Recordar pago a {unpaidKeep.length}</button>
+          </div>
+
+          {pastDeadline && unpaidKeep.length > 0 && (
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-3 flex flex-wrap items-center gap-2 text-sm text-red-800">
+              <span className="flex-1 min-w-[200px]"><b>Venció el plazo ({fmtDMY(cfg.payDeadline)}).</b> {unpaidKeep.length} alumno(s) no pagaron la matrícula.</span>
+              <button onClick={releaseAllUnpaid} disabled={busy} className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-red-600 disabled:opacity-50">Revisar y liberar</button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {FILTERS.map(([k, l, n]) => (
+              <button key={k} onClick={() => setFilter(k)} className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${filter === k ? 'bg-[#993556] text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>{l} {n}</button>
+            ))}
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar alumno…" className="ml-auto w-40 px-2 py-1 rounded-lg border border-gray-200 text-xs" />
+          </div>
+
+          <div className="rounded-2xl border border-gray-100 bg-white overflow-hidden divide-y divide-gray-50">
+            {visible.length === 0 && <p className="p-4 text-xs text-gray-400 text-center">No hay alumnos en este filtro.</p>}
+            {visible.map(x => {
+              const S = STATUS[x.st]; const wa = waLink(x);
+              return (
+                <div key={x.s.id} className="px-3 py-2.5 text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="flex-1 min-w-[140px] font-semibold text-gray-900 truncate">{nameOf(x.s)}</span>
+                    <span className="text-xs text-gray-500">{x.r?.assignedSchedule ? <>{x.sched?.label || x.r?.currentSchedule || '—'} → <b className="text-gray-800">{x.r.assignedSchedule}</b></> : (x.sched?.full || x.r?.currentSchedule || 'Sin horario fijo')}</span>
+                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${S.cls}`}>{S.label}</span>
+                  </div>
+                  {x.r?.comment && <p className="text-xs text-[#72243E] mt-1">💬 “{x.r.comment}”</p>}
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    {wa && <a href={wa} target="_blank" rel="noreferrer" className="px-2 py-1 rounded-lg text-[11px] font-semibold text-white bg-[#25D366]">WhatsApp</a>}
+                    {(x.st === 'change' || x.r?.assignedSchedule) && <button onClick={() => assign(x)} className="px-2 py-1 rounded-lg text-[11px] font-semibold text-[#72243E] bg-rose-50">{x.r?.assignedSchedule ? 'Cambiar horario' : 'Asignar horario'}</button>}
+                    {x.r?.choice && x.r.choice !== 'leave' && !x.r?.released && (x.st !== 'change') && (
+                      <button onClick={() => togglePaid(x)} className={`px-2 py-1 rounded-lg text-[11px] font-semibold ${x.r?.matriculaPaid ? 'text-emerald-700 bg-emerald-50' : 'text-gray-700 bg-gray-100'}`}>{x.r?.matriculaPaid ? '✓ Matrícula pagada' : 'Marcar matrícula pagada'}</button>
+                    )}
+                    {['keep', 'keepSent', 'released'].includes(x.st) && <button onClick={() => release(x)} className="px-2 py-1 rounded-lg text-[11px] font-semibold text-gray-500 bg-gray-50">{x.r?.released ? 'Restaurar reserva' : 'Liberar'}</button>}
+                    <select value="" onChange={(e) => { if (e.target.value) setChoice(x, e.target.value); }} className="ml-auto px-1.5 py-1 rounded-lg border border-gray-200 text-[11px] text-gray-500 bg-white">
+                      <option value="">Cargar respuesta…</option>
+                      <option value="keep">Sigue con su horario</option>
+                      <option value="change">Pide cambio</option>
+                      <option value="leave">No sigue</option>
+                    </select>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-gray-400">Los comprobantes de matrícula llegan a <b>Recibos</b> como siempre. Cuando lo valides, marcá acá "Matrícula pagada". "Cargar respuesta" sirve para los que te contestan por WhatsApp.</p>
+        </>)}
+      </div>
+    </Modal>
+  );
+};
