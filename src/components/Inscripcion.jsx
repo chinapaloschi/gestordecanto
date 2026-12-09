@@ -10,7 +10,7 @@
 //   artifacts/{appId}/enrollments/{cycle}/students/{id}   respuesta de cada alumno
 // No toca entradas, clases ni pagos existentes.
 import React from 'react';
-import { collection as fsCollection, doc, onSnapshot, query, where, setDoc, serverTimestamp, Timestamp, deleteField } from 'firebase/firestore';
+import { collection as fsCollection, doc, onSnapshot, query, where, setDoc, deleteDoc, serverTimestamp, Timestamp, deleteField } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { Modal, ModalHeader } from './Modal.jsx';
 import { MinimalReceiptUpload } from './UploadComponents.jsx';
@@ -103,13 +103,17 @@ export const EnrollmentStudentCard = ({ db, appId, student, preview = false, sho
 
   const sched = React.useMemo(() => currentScheduleFrom(classes), [classes]);
   if (!cfg || !sid || resp === undefined) return null;
+  // Modo prueba: solo la ven los alumnos elegidos (y, si se pidió, abierta ya).
+  const testIds = Array.isArray(cfg.testStudentIds) ? cfg.testStudentIds : [];
+  const isTester = testIds.includes(sid);
+  if (cfg.testOnly && !isTester) return null;
 
   const openAt = toDate(cfg.studentsOpenAt)?.getTime() || 0;
   const announceDays = Number(cfg.announceDays ?? 7);
   const today = getLocalToday();
   const deadline = cfg.payDeadline || '';
   const fee = Number(cfg.fee) || 0;
-  const isOpen = now >= openAt;
+  const isOpen = now >= openAt || (isTester && cfg.testOpenNow === true);
   if (!isOpen && now < openAt - announceDays * 86400000) return null;
   if (!resp && deadline && today > deadline) return null;
   if (resp && deadline) { const end = new Date(`${deadline}T12:00:00`); end.setDate(end.getDate() + 45); if (Date.now() > end.getTime() && resp.matriculaPaid) return null; }
@@ -135,7 +139,7 @@ export const EnrollmentStudentCard = ({ db, appId, student, preview = false, sho
   const Head = ({ badge }) => (
     <div className="bg-[#993556] text-white px-4 py-3.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold opacity-80">Ciclo {cycle}</span>
+        <span className="text-[11px] font-semibold opacity-80">Ciclo {cycle}{cfg.testOnly ? ' · PRUEBA' : ''}</span>
         {badge}
       </div>
       <p className="text-base font-semibold leading-tight mt-0.5">{cfg.title || `Inscripción ${cycle}`}</p>
@@ -310,6 +314,9 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
       payDeadline: cfg?.payDeadline || `${y}-12-31`,
       announceDays: cfg?.announceDays ?? 7,
       active: cfg?.active ?? true,
+      testOnly: cfg ? !!cfg.testOnly : true,
+      testOpenNow: cfg ? !!cfg.testOpenNow : true,
+      testStudentIds: Array.isArray(cfg?.testStudentIds) ? cfg.testStudentIds : [],
     });
     if (!cfg) setShowCfg(true);
   }, [cfg, cycle]);
@@ -350,6 +357,7 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
       await setDoc(doc(db, cfgPath(appId, cycle)), {
         cycle, title: form.title || `Inscripción ${cycle}`, studentsOpenAt: Timestamp.fromDate(a), publicOpenAt: Timestamp.fromDate(b),
         fee: Number(form.fee) || 0, payDeadline: form.payDeadline, announceDays: Number(form.announceDays) || 0, active: !!form.active,
+        testOnly: !!form.testOnly, testOpenNow: !!form.testOpenNow, testStudentIds: form.testStudentIds || [],
         updatedAt: serverTimestamp(),
       }, { merge: true });
       say('Configuración guardada'); setShowCfg(false);
@@ -357,6 +365,14 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
     finally { setBusy(false); }
   };
 
+  const resetTests = async () => {
+    const ids = cfg?.testStudentIds || [];
+    if (!ids.length || !(await appConfirm(`¿Borrar las respuestas de ${ids.length} alumno(s) de prueba? Vuelven a empezar de cero.`))) return;
+    setBusy(true);
+    try { for (const id of ids) await deleteDoc(doc(db, `${cfgPath(appId, cycle)}/students/${id}`)); say('Respuestas de prueba borradas'); }
+    catch (e) { console.error(e); say(`Error: ${e.message}`, 'error'); }
+    finally { setBusy(false); }
+  };
   const patch = async (sid, data, msg) => {
     try {
       const st = students.find(s => s.id === sid);
@@ -389,7 +405,8 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
     setBusy(false); say(`Se liberaron ${unpaidKeep.length} horario(s)`);
   };
 
-  const notify = async (ids, body) => {
+  const notify = async (idsIn, body) => {
+    const ids = cfg?.testOnly ? idsIn.filter(id => (cfg.testStudentIds || []).includes(id)) : idsIn;
     if (!ids.length) { say('No hay a quién avisar.', 'info'); return; }
     if (!(await appConfirm(`¿Mandar una notificación a ${ids.length} alumno(s)?\n\n"${body}"`))) return;
     setBusy(true);
@@ -425,7 +442,7 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
             {[Number(nextYear) - 1, Number(nextYear), Number(nextYear) + 1].map(y => <option key={y} value={String(y)}>Ciclo {y}</option>)}
           </select>
           {cfg && <span className={`text-[11px] font-semibold px-2 py-1 rounded-full ${cfg.active ? (opened ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800') : 'bg-gray-100 text-gray-500'}`}>
-            {!cfg.active ? 'Desactivada (los alumnos no la ven)' : opened ? 'Abierta para alumnos' : `Se anuncia ${cfg.announceDays ?? 7} días antes`}
+            {!cfg.active ? 'Desactivada (los alumnos no la ven)' : cfg.testOnly ? `🧪 Modo prueba: solo ${(cfg.testStudentIds || []).length} alumno(s)` : opened ? 'Abierta para alumnos' : `Se anuncia ${cfg.announceDays ?? 7} días antes`}
           </span>}
           <button onClick={() => setShowCfg(v => !v)} className="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200">⚙ Configurar</button>
         </div>
@@ -438,7 +455,23 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
             <label className="flex flex-col gap-1">Pagar hasta<input type="date" value={form.payDeadline} onChange={(e) => setForm(f => ({ ...f, payDeadline: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
             <label className="flex flex-col gap-1">Mostrar el aviso desde (días antes)<input type="number" min="0" max="60" value={form.announceDays} onChange={(e) => setForm(f => ({ ...f, announceDays: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
             <label className="flex items-center gap-2 mt-5"><input type="checkbox" checked={!!form.active} onChange={(e) => setForm(f => ({ ...f, active: e.target.checked }))} className="accent-[#993556]" /> Activa (los alumnos la ven en su portal)</label>
+            <div className="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-2">
+              <label className="flex items-center gap-2 font-semibold text-amber-900"><input type="checkbox" checked={!!form.testOnly} onChange={(e) => setForm(f => ({ ...f, testOnly: e.target.checked }))} className="accent-[#993556]" /> 🧪 Modo prueba: solo la ven los alumnos de abajo</label>
+              <label className="flex items-center gap-2 text-amber-900"><input type="checkbox" checked={!!form.testOpenNow} onChange={(e) => setForm(f => ({ ...f, testOpenNow: e.target.checked }))} className="accent-[#993556]" /> Para ellos, abrirla ya (sin esperar la fecha)</label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(form.testStudentIds || []).map(id => (
+                  <span key={id} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-amber-200 text-[11px]">{nameOf(students.find(s => s.id === id)) || id}
+                    <button onClick={() => setForm(f => ({ ...f, testStudentIds: f.testStudentIds.filter(x => x !== id) }))} className="text-gray-400 hover:text-red-600">✕</button></span>
+                ))}
+                <select value="" onChange={(e) => { const v = e.target.value; if (v) setForm(f => ({ ...f, testStudentIds: [...new Set([...(f.testStudentIds || []), v])] })); }} className="px-2 py-1 rounded-lg border border-amber-200 bg-white text-[11px]">
+                  <option value="">+ Agregar alumno de prueba</option>
+                  {[...(students || [])].filter(s => s && !s.isArchived && !(form.testStudentIds || []).includes(s.id)).sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'es')).map(s => <option key={s.id} value={s.id}>{nameOf(s)}</option>)}
+                </select>
+              </div>
+              <p className="text-[11px] text-amber-800">Cuando termines de probar: tocá "Borrar respuestas de prueba", destildá el modo prueba y guardá. Ahí la ven todos, en la fecha configurada.</p>
+            </div>
             <div className="sm:col-span-2 flex justify-end gap-2">
+              {cfg && (cfg.testStudentIds || []).length > 0 && <button onClick={resetTests} disabled={busy} className="mr-auto px-3 py-2 rounded-lg text-xs font-semibold text-amber-900 bg-amber-100 disabled:opacity-50">Borrar respuestas de prueba</button>}
               {cfg && <button onClick={() => setShowCfg(false)} className="px-3 py-2 rounded-lg text-xs font-semibold text-gray-600">Cancelar</button>}
               <button onClick={saveCfg} disabled={busy} className="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#993556] disabled:opacity-50">{cfg ? 'Guardar' : `Crear inscripción ${cycle}`}</button>
             </div>

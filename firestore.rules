@@ -414,6 +414,14 @@ service cloud.firestore {
     // el staff. El alumno solo puede cargar su propia respuesta, y recién
     // desde la fecha de apertura para alumnos; el pago, el horario asignado
     // y "liberado" los escribe solo el staff.
+    // Abierta para este alumno: pasó la fecha de apertura (y no está en modo
+    // prueba, o es alumno de prueba), o es alumno de prueba con "abrir ya".
+    function enrollmentOpenFor(appId, cycle, sid) {
+      let c = get(/databases/$(database)/documents/artifacts/$(appId)/enrollments/$(cycle)).data;
+      let tester = sid in c.get('testStudentIds', []);
+      return (c.get('testOnly', false) != true || tester)
+             && (request.time >= c.studentsOpenAt || (tester && c.get('testOpenNow', false) == true));
+    }
     match /artifacts/{appId}/enrollments/{cycle} {
       allow read: if isPublicAppPath(appId) || isStaff();
       allow write: if isStaff();
@@ -424,7 +432,7 @@ service cloud.firestore {
         (isPublicAppPath(appId) && request.auth != null
          && request.resource.data.studentId == sid
          && request.resource.data.choice in ['keep', 'change', 'leave']
-         && request.time >= get(/databases/$(database)/documents/artifacts/$(appId)/enrollments/$(cycle)).data.studentsOpenAt
+         && enrollmentOpenFor(appId, cycle, sid)
          && request.resource.data.keys().hasOnly(['studentId', 'studentName', 'cycle', 'choice', 'comment', 'currentSchedule', 'respondedAt', 'updatedAt', 'receiptSentAt']));
       allow update: if isStaff() ||
         (isPublicAppPath(appId) && request.auth != null
@@ -432,7 +440,7 @@ service cloud.firestore {
          && request.resource.data.studentId == sid
          && request.resource.data.choice in ['keep', 'change', 'leave']
          && resource.data.get('matriculaPaid', false) != true
-         && request.time >= get(/databases/$(database)/documents/artifacts/$(appId)/enrollments/$(cycle)).data.studentsOpenAt
+         && enrollmentOpenFor(appId, cycle, sid)
          && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['studentName', 'cycle', 'choice', 'comment', 'currentSchedule', 'respondedAt', 'updatedAt', 'receiptSentAt']));
       allow delete: if isStaff();
