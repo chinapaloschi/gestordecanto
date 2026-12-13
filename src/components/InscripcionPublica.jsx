@@ -78,7 +78,11 @@ export const InscripcionPublica = ({ db, appId }) => {
       setDone(r.data?.duplicate ? 'dup' : 'ok');
       try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
     } catch (e2) {
-      const msg = e2?.message && !/internal/i.test(e2.message) ? e2.message : 'No se pudo enviar. Revisá tu conexión y probá de nuevo.';
+      console.error('submitPublicSignup', e2);
+      const code = String(e2?.code || '');
+      const msg = code.includes('internal') || code.includes('unavailable') || !e2?.message
+        ? 'No se pudo enviar. Probá de nuevo en un momento; si sigue fallando, escribinos por WhatsApp.'
+        : e2.message;
       setErr(msg);
     } finally { setSending(false); }
   };

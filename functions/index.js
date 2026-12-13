@@ -511,15 +511,15 @@ exports.submitPublicSignup = functions.https.onCall(async (data, context) => {
   const rateRef = db.doc(`artifacts/${appId}/loginAttempts/signup_${ip}`);
   const ref = db.doc(`artifacts/${appId}/enrollments/${cycle}/public/wa_${whatsapp}`);
   const result = await db.runTransaction(async (tx) => {
+    // En una transacción todas las lecturas van antes que cualquier escritura.
     const rate = await tx.get(rateRef);
+    const existing = await tx.get(ref);
     const now = Date.now();
     const r = rate.exists ? rate.data() : {};
     const windowStart = Number(r.windowStart) || 0;
     const count = now - windowStart < 3600000 ? Number(r.count) || 0 : 0;
     if (count >= 6) throw new functions.https.HttpsError("resource-exhausted", "Se enviaron demasiadas inscripciones desde esta conexión. Probá más tarde.");
     tx.set(rateRef, { windowStart: count === 0 ? now : windowStart, count: count + 1 }, { merge: true });
-
-    const existing = await tx.get(ref);
     if (existing.exists) return { duplicate: true };
     tx.set(ref, {
       cycle, firstName, lastName, whatsapp, email, age, minor, guardianName, guardianWhatsapp,
