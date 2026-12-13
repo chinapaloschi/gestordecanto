@@ -8,7 +8,9 @@
  *  - confirmAttendance({ appId, studentId, classId })
  *  - reindexPins({ appId })  // admin: reconstruye pinIndex a partir de students
  */
-const functions = require("firebase-functions");
+// API "1st gen" (v1). Desde firebase-functions 7 se importa desde /v1; el
+// comportamiento de todas las funciones es el mismo de siempre.
+const functions = require("firebase-functions/v1");
 const admin = require("firebase-admin");
 admin.initializeApp();
 
@@ -1582,11 +1584,15 @@ exports.testFixedPaymentsPush = functions.https.onCall(async (data, context) => 
 // ──────────────────────────────────────────────────────────────────────────────
 // 5b) FACTURACIÓN ELECTRÓNICA AFIP (Monotributista — Factura C)
 // ──────────────────────────────────────────────────────────────────────────────
-// Configurar antes del primer uso:
-//   firebase functions:config:set afip.cuit="20123456789" afip.cert="$(cat cert.pem)" afip.key="$(cat private.key)" afip.pto_vta="1" afip.produccion="false"
+// Configurar antes del primer uso (functions.config() ya no existe):
+//   firebase functions:secrets:set AFIP_CUIT        (ej. 20123456789)
+//   firebase functions:secrets:set AFIP_CERT --data-file cert.pem
+//   firebase functions:secrets:set AFIP_KEY  --data-file private.key
+//   firebase functions:secrets:set AFIP_PTO_VTA     (ej. 1)
+//   firebase functions:secrets:set AFIP_PRODUCCION  (true / false)
 // ──────────────────────────────────────────────────────────────────────────────
 exports.emitirFactura = functions
-  .runWith({ timeoutSeconds: 120, memory: "256MB" })
+  .runWith({ timeoutSeconds: 120, memory: "256MB", secrets: ["AFIP_CUIT", "AFIP_CERT", "AFIP_KEY", "AFIP_PTO_VTA", "AFIP_PRODUCCION"] })
   .https.onCall(async (data, context) => {
     // Solo usuarios autenticados y autorizados
     if (!context.auth) {
@@ -1599,17 +1605,16 @@ exports.emitirFactura = functions
       throw new functions.https.HttpsError("permission-denied", "No autorizado.");
     }
 
-    const cfg = functions.config().afip || {};
-    const CUIT      = cfg.cuit;
-    const cert      = cfg.cert;
-    const key       = cfg.key;
-    const ptoVta    = parseInt(cfg.pto_vta || "1");
-    const esProduccion = cfg.produccion === "true";
+    const CUIT      = (process.env.AFIP_CUIT || "").trim();
+    const cert      = process.env.AFIP_CERT || "";
+    const key       = process.env.AFIP_KEY || "";
+    const ptoVta    = parseInt((process.env.AFIP_PTO_VTA || "1").trim(), 10) || 1;
+    const esProduccion = (process.env.AFIP_PRODUCCION || "").trim() === "true";
 
     if (!CUIT || !cert || !key) {
       throw new functions.https.HttpsError(
         "failed-precondition",
-        "AFIP no configurado. Configurá las variables: afip.cuit, afip.cert, afip.key"
+        "AFIP no configurado. Faltan los secretos AFIP_CUIT, AFIP_CERT y AFIP_KEY."
       );
     }
 
