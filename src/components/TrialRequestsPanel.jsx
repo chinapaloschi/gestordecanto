@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot, updateDoc, deleteDoc, doc, query, orderBy } from 'firebase/firestore';
+import { collection, onSnapshot, updateDoc, deleteDoc, setDoc, doc, query, orderBy } from 'firebase/firestore';
 import { buildWhatsappLink } from '../utils/whatsapp.js';
 import { appConfirm } from '../utils/dialogs.js';
 
@@ -31,7 +31,14 @@ export function TrialRequestsPanel({ db, appId, onClose, onConvertToStudent }) {
     if (!db || !appId) return;
     const unsub = onSnapshot(
       query(collection(db, `artifacts/${appId}/trialRequests`), orderBy('createdAt', 'desc')),
-      snap => setRequests(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+      snap => {
+        const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        setRequests(list);
+        // Mantener al día la lista pública de turnos ocupados (solo fecha|hora).
+        const today = new Date().toLocaleDateString('en-CA');
+        const keys = [...new Set(list.filter(r => ['pending', 'confirmed'].includes(r.status) && r.date && r.startTime && String(r.date) >= today).map(r => `${r.date}|${r.startTime}`))];
+        setDoc(doc(db, `artifacts/${appId}/publicData/trialTaken`), { keys, updatedAt: new Date() }).catch(() => {});
+      },
       () => {}
     );
     return unsub;

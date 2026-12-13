@@ -31,7 +31,7 @@ service cloud.firestore {
         'expenses', 'expenseCategories', 'extraIncomes',
         'adminTokens', 'reminderLog', 'loginAttempts',
         'fixedPayments', 'fixedPaymentSettings', 'fixedPaymentReminderLog',
-        'scanAccess', 'studentPins', 'secureLogins',
+        'scanAccess', 'studentPins', 'secureLogins', 'trialRequests',
         'pinIndex', 'attendance'
       ])
       // Subcolecciones de students que son financieras/privadas — a
@@ -279,8 +279,10 @@ service cloud.firestore {
     }
 
     // Pedido de clase de prueba desde la página pública de inscripción.
+    // Leer los pedidos (nombre, WhatsApp, email) es solo para el staff; la
+    // página pública usa publicData/trialTaken (solo fecha|hora).
     match /artifacts/{appId}/trialRequests/{reqId} {
-      allow read: if isPublicAppPath(appId);
+      allow read: if isStaff();
       allow create: if isPublicAppPath(appId)
                   && request.auth != null
                   && request.resource.data.status == 'pending'

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { collection, query, where, addDoc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, query, where, addDoc, onSnapshot } from 'firebase/firestore';
 import { formatMoneyAr } from '../utils/money.js';
 import { mapClassTypeToSpanish } from '../utils/classHelpers.js';
 
@@ -817,9 +817,11 @@ export function InscripcionPage({ db, appId }) {
 
   useEffect(() => {
     if (!db || !appId) return;
+    // Solo "fecha|hora" de los turnos ya pedidos: los pedidos en sí (con
+    // nombre, WhatsApp y email) ya no se pueden leer desde la página pública.
     const u = onSnapshot(
-      query(collection(db,`artifacts/${appId}/trialRequests`), where('status','in',['pending','confirmed'])),
-      s => { const k=new Set(); s.docs.forEach(d=>{const r=d.data();if(r.date&&r.startTime) k.add(`${r.date}|${r.startTime}`);}); setTrialKeys(k); }, ()=>{}
+      doc(db,`artifacts/${appId}/publicData/trialTaken`),
+      s => setTrialKeys(new Set(Array.isArray(s.data()?.keys) ? s.data().keys : [])), ()=>{}
     );
     return u;
   }, [db, appId]);

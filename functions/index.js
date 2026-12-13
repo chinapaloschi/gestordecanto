@@ -849,6 +849,24 @@ exports.onNewReceipt = functions.firestore
     }
   });
 
+// ---------------- 3a) Turnos de clase de prueba ocupados (dato público) ----------------
+// La página pública necesita saber qué turnos ya están pedidos, pero no
+// tiene que poder leer los pedidos (nombre, WhatsApp, email). Cada vez que
+// cambia un pedido se recalcula una lista con solo "fecha|hora" y se
+// publica en publicData/trialTaken.
+const rebuildTrialTaken = async (appId) => {
+  const db = admin.firestore();
+  const snap = await db.collection(`artifacts/${appId}/trialRequests`).where("status", "in", ["pending", "confirmed"]).get();
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+  const keys = [...new Set(snap.docs.map((d) => d.data()).filter((r) => r.date && r.startTime && String(r.date) >= today).map((r) => `${r.date}|${r.startTime}`))];
+  await db.doc(`artifacts/${appId}/publicData/trialTaken`).set({ keys, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+};
+exports.syncTrialTaken = functions.firestore
+  .document("artifacts/{appId}/trialRequests/{requestId}")
+  .onWrite(async (change, context) => {
+    try { await rebuildTrialTaken(context.params.appId); } catch (e) { console.error("[TrialTaken]", e.message); }
+  });
+
 // ---------------- 3b) Nueva solicitud de pre-inscripción (push a admin) ----------------
 exports.onNewTrialRequest = functions.firestore
   .document('artifacts/{appId}/trialRequests/{requestId}')
