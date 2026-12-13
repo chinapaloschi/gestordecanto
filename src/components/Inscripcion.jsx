@@ -590,8 +590,8 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, userId, stude
                       <button onClick={() => togglePaid(x)} className={`px-2 py-1 rounded-lg text-[11px] font-semibold ${x.r?.matriculaPaid ? 'text-emerald-700 bg-emerald-50' : 'text-gray-700 bg-gray-100'}`}>{x.r?.matriculaPaid ? '✓ Matrícula pagada' : 'Marcar matrícula pagada'}</button>
                     )}
                     {['keep', 'keepSent', 'released'].includes(x.st) && <button onClick={() => release(x)} className="px-2 py-1 rounded-lg text-[11px] font-semibold text-gray-500 bg-gray-50">{x.r?.released ? 'Restaurar reserva' : 'Liberar'}</button>}
-                    <select value="" onChange={(e) => { if (e.target.value) setChoice(x, e.target.value); }} className="ml-auto px-1.5 py-1 rounded-lg border border-gray-200 text-[11px] text-gray-500 bg-white">
-                      <option value="">Cargar respuesta…</option>
+                    <select value="" title="Solo si te contestó por WhatsApp: lo que responde desde la app se carga solo" onChange={(e) => { if (e.target.value) setChoice(x, e.target.value); }} className="ml-auto px-1.5 py-1 rounded-lg border border-dashed border-gray-200 text-[11px] text-gray-400 bg-white">
+                      <option value="">✎ Cargar a mano…</option>
                       <option value="keep">Sigue con su horario</option>
                       <option value="change">Pide cambio</option>
                       <option value="leave">No sigue</option>
@@ -601,7 +601,7 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, userId, stude
               );
             })}
           </div>
-          <p className="text-[11px] text-gray-400">Los comprobantes de matrícula llegan a <b>Recibos</b> como siempre. Cuando lo valides, marcá acá "Matrícula pagada". "Cargar respuesta" sirve para los que te contestan por WhatsApp.</p>
+          <p className="text-[11px] text-gray-400">Lo que cada alumno responde desde su app aparece acá solo, al instante. Los comprobantes de matrícula llegan a <b>Recibos</b> como siempre: cuando lo valides, marcá acá "Matrícula pagada". "Cargar a mano" es solo para los que te contestan por WhatsApp.</p>
         </>)}
       </div>
     </Modal>
