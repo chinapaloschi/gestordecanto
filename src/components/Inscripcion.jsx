@@ -115,10 +115,18 @@ export const EnrollmentStudentCard = ({ db, appId, student, preview = false, sho
   const announceDays = Number(cfg.announceDays ?? 7);
   const today = getLocalToday();
   const deadline = cfg.payDeadline || '';
-  const fee = Number(resp?.fee ?? cfg.fee) || 0;
+  const baseFee = Number(cfg.fee) || 0;
+  const newFee = Number(cfg.publicFee ?? 80000) || 0;
+  const pastDeadline = !!deadline && today > deadline;
+  // Beneficio de alumno actual: precio especial hasta la fecha límite; después,
+  // el mismo precio que un alumno nuevo. (Los dados de alta desde el
+  // formulario público ya traen su precio en resp.fee.)
+  const hasOwnFee = resp?.fee != null;
+  const fee = hasOwnFee ? Number(resp.fee) || 0 : (pastDeadline ? newFee : baseFee);
+  const promo = !hasOwnFee && newFee > baseFee;
   const isOpen = now >= openAt || (isTester && cfg.testOpenNow === true);
   if (!isOpen && now < openAt - announceDays * 86400000) return null;
-  if (!resp && deadline && today > deadline) return null;
+  if (today > `${cycle}-03-31` && (!resp || resp.matriculaPaid || resp.choice === 'leave')) return null;
   if (resp && deadline) { const end = new Date(`${deadline}T12:00:00`); end.setDate(end.getDate() + 45); if (Date.now() > end.getTime() && resp.matriculaPaid) return null; }
 
   const save = async (choice, extra = {}) => {
@@ -154,6 +162,17 @@ export const EnrollmentStudentCard = ({ db, appId, student, preview = false, sho
   const NoteBox = () => (note ? (
     <div className="rounded-2xl bg-gray-50 px-3 py-2.5 text-xs text-gray-600 leading-relaxed"><b className="text-gray-800">Para tener en cuenta:</b> {note}</div>
   ) : null);
+  const PromoBox = () => (promo ? (
+    pastDeadline ? (
+      <div className="rounded-2xl bg-gray-50 px-3 py-2.5 text-xs text-gray-700">El beneficio para alumnos actuales venció el {fmtDMY(deadline)}. La matrícula {cycle} ahora es de <b>${fmtMoney(newFee)}</b>, igual que para alumnos nuevos, y el lugar se confirma según disponibilidad.</div>
+    ) : (
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+        <p className="text-[11px] font-semibold text-amber-900">🎁 Beneficio exclusivo para alumnos del estudio</p>
+        <p className="mt-0.5 text-gray-900"><span className="text-sm text-gray-400 line-through mr-1.5">${fmtMoney(newFee)}</span><span className="text-xl font-semibold">${fmtMoney(baseFee)}</span></p>
+        <p className="text-xs text-amber-900 mt-0.5">Pagando hasta el <b>{fmtDMY(deadline)}</b>. Desde el día siguiente, la matrícula pasa a ${fmtMoney(newFee)} (precio de alumnos nuevos) y el lugar deja de estar reservado.</p>
+      </div>
+    )
+  ) : null);
   const SchedBox = () => (
     <div className="rounded-2xl bg-rose-50 px-3 py-2.5 text-sm text-gray-900 flex items-center gap-2">
       <span>📅</span>
@@ -179,6 +198,7 @@ export const EnrollmentStudentCard = ({ db, appId, student, preview = false, sho
         </div>
         <SchedBox />
         <p className="text-xs text-gray-500">Ese día vas a poder confirmar que seguís con tu horario.</p>
+        <PromoBox />
       </div>
     </>);
   }
@@ -188,7 +208,8 @@ export const EnrollmentStudentCard = ({ db, appId, student, preview = false, sho
       {resp?.matriculaPaid ? (
         <div className="rounded-2xl bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800"><b>✓ Matrícula {cycle} pagada.</b> ¡Ya estás inscripto/a!</div>
       ) : (<>
-        <p className="text-sm text-gray-700">Para confirmar tu lugar, aboná la matrícula {cycle} de <b>${fmtMoney(fee)}</b>{deadline ? <> hasta el <b>{fmtDMY(deadline)}</b></> : null} y mandanos el comprobante acá abajo. Si no se abona a tiempo, el horario queda libre.</p>
+        <p className="text-sm text-gray-700">Para confirmar tu lugar, solo tenés que abonar la matrícula {cycle} de <b>${fmtMoney(fee)}</b> y mandar el comprobante acá abajo. No hace falta completar nada más.</p>
+        <PromoBox />
         <NoteBox />
         {resp?.receiptSentAt && <div className="rounded-2xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900"><b>🕐 Comprobante enviado.</b> Lo revisamos y te avisamos.</div>}
         {!preview && (
@@ -248,7 +269,7 @@ export const EnrollmentStudentCard = ({ db, appId, student, preview = false, sho
         <button onClick={() => setMode('change')} className="w-full py-3 rounded-2xl text-sm font-semibold text-gray-800 bg-white border border-gray-300">Quiero cambiar de horario</button>
         <p className="text-[11px] text-gray-500 text-center -mt-1">El cambio lo coordinás con {contact} por WhatsApp.</p>
         <button onClick={() => setMode('leave')} className="w-full text-xs text-gray-500 py-1">No voy a seguir en {cycle}</button>
-        <p className="text-[11px] text-gray-500">Si seguís, después vas a poder mandar el comprobante de la matrícula (${fmtMoney(fee)}).</p>
+        <PromoBox />
         <NoteBox />
         {editing && <button onClick={() => setEditing(false)} className="w-full text-xs text-gray-400">Cancelar</button>}
       </>)}
@@ -538,8 +559,8 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, userId, stude
 
           {pastDeadline && unpaidKeep.length > 0 && (
             <div className="rounded-2xl border border-red-200 bg-red-50 p-3 flex flex-wrap items-center gap-2 text-sm text-red-800">
-              <span className="flex-1 min-w-[200px]"><b>Venció el plazo ({fmtDMY(cfg.payDeadline)}).</b> {unpaidKeep.length} alumno(s) no pagaron la matrícula.</span>
-              <button onClick={releaseAllUnpaid} disabled={busy} className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-red-600 disabled:opacity-50">Revisar y liberar</button>
+              <span className="flex-1 min-w-[200px]"><b>Venció el beneficio ({fmtDMY(cfg.payDeadline)}).</b> {unpaidKeep.length} alumno(s) no pagaron: si siguen, ahora pagan ${fmtMoney(cfg.publicFee ?? 80000)} y su horario ya no está reservado.</span>
+              <button onClick={releaseAllUnpaid} disabled={busy} className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-red-600 disabled:opacity-50">Revisar y liberar horarios</button>
             </div>
           )}
 
