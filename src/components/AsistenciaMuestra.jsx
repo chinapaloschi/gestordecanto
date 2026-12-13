@@ -76,6 +76,17 @@ export const AsistenciaMuestraModal = ({ isOpen, onClose, db, appId, event }) =>
     return r;
   }, [data, sort]);
 
+  const [pdfBusy, setPdfBusy] = React.useState(false);
+  const exportPdf = async () => {
+    if (!tickets) return;
+    setPdfBusy(true);
+    try {
+      const [{ default: jsPDF }, { buildAsistenciaPdf }] = await Promise.all([import('jspdf'), import('../utils/asistenciaPdf.js')]);
+      const docPdf = buildAsistenciaPdf(jsPDF, { event, tickets });
+      docPdf.save(`asistencia-${(event?.title || 'muestra').replace(/[^\w]+/g, '-').slice(0, 40)}-${event?.date || ''}.pdf`);
+    } catch (e) { console.error(e); alert('No se pudo generar el PDF.'); }
+    finally { setPdfBusy(false); }
+  };
   const exportCsv = () => {
     if (!data) return;
     const lines = [['Alumno', 'Entrada N°', 'Invitado', 'Estado', 'Hora de ingreso'].map(csvCell).join(';')];
@@ -143,6 +154,7 @@ export const AsistenciaMuestraModal = ({ isOpen, onClose, db, appId, event }) =>
                 <option value="entraron">Más invitados</option><option value="porcentaje">Mayor %</option><option value="nombre">Nombre</option>
               </select>
               <button onClick={exportCsv} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50">⬇ Excel</button>
+              <button onClick={exportPdf} disabled={pdfBusy} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#993556] disabled:opacity-50">{pdfBusy ? 'Generando…' : '⬇ PDF completo'}</button>
             </div>
             <div className="divide-y divide-gray-50">
               {sorted.map(r => (
