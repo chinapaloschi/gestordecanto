@@ -22,6 +22,9 @@ import { getLocalToday } from '../utils/dateHelpers.js';
 const cfgPath = (appId, cycle) => `artifacts/${appId}/enrollments/${cycle}`;
 const respPath = (appId, cycle, sid) => `artifacts/${appId}/enrollments/${cycle}/students/${sid}`;
 
+// Texto que acompaña a la matrícula (se puede editar desde el admin).
+export const DEFAULT_ENROLLMENT_NOTE = 'La matrícula reserva tu lugar para empezar el ciclo. Durante el año, tu horario se mantiene mientras sigas viniendo con la cuota al día: si en algún momento hacés una pausa (por ejemplo, en las vacaciones de invierno), ese horario puede pasar a otra persona y, cuando vuelvas, buscamos juntos uno nuevo.';
+
 const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const fmtMoney = (n) => new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }).format(Number(n) || 0);
 const fmtDMY = (ymd) => { const [y, m, d] = String(ymd || '').split('-'); return d ? `${Number(d)}/${Number(m)}` : ''; };
@@ -143,8 +146,14 @@ export const EnrollmentStudentCard = ({ db, appId, student, preview = false, sho
         {badge}
       </div>
       <p className="text-base font-semibold leading-tight mt-0.5">{cfg.title || `Inscripción ${cycle}`}</p>
+      <p className="text-xs opacity-85 mt-0.5">Reservá tu lugar para el año que viene</p>
     </div>
   );
+  const contact = cfg.contactName || 'China';
+  const note = (cfg.note ?? DEFAULT_ENROLLMENT_NOTE) || '';
+  const NoteBox = () => (note ? (
+    <div className="rounded-2xl bg-gray-50 px-3 py-2.5 text-xs text-gray-600 leading-relaxed"><b className="text-gray-800">Para tener en cuenta:</b> {note}</div>
+  ) : null);
   const SchedBox = () => (
     <div className="rounded-2xl bg-rose-50 px-3 py-2.5 text-sm text-gray-900 flex items-center gap-2">
       <span>📅</span>
@@ -179,7 +188,8 @@ export const EnrollmentStudentCard = ({ db, appId, student, preview = false, sho
       {resp?.matriculaPaid ? (
         <div className="rounded-2xl bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800"><b>✓ Matrícula {cycle} pagada.</b> ¡Ya estás inscripto/a!</div>
       ) : (<>
-        <p className="text-sm text-gray-700">Para confirmar tu lugar, pagá la matrícula {cycle} de <b>${fmtMoney(fee)}</b>{deadline ? <> hasta el <b>{fmtDMY(deadline)}</b></> : null}. Si no se paga a tiempo, el horario se libera.</p>
+        <p className="text-sm text-gray-700">Para confirmar tu lugar, aboná la matrícula {cycle} de <b>${fmtMoney(fee)}</b>{deadline ? <> hasta el <b>{fmtDMY(deadline)}</b></> : null} y mandanos el comprobante acá abajo. Si no se abona a tiempo, el horario queda libre.</p>
+        <NoteBox />
         {resp?.receiptSentAt && <div className="rounded-2xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900"><b>🕐 Comprobante enviado.</b> Lo revisamos y te avisamos.</div>}
         {!preview && (
           <MinimalReceiptUpload appId={appId} student={student} totalHoy={fee} variant="v2" title={`Matrícula ${cycle}`}
@@ -204,7 +214,7 @@ export const EnrollmentStudentCard = ({ db, appId, student, preview = false, sho
     }
     if (resp.choice === 'change' && !resp.assignedSchedule) {
       return wrap(<><Head badge={<span className="text-[11px] font-semibold bg-white/20 px-2 py-0.5 rounded-full">Pedido enviado</span>} /><div className="p-4 space-y-2">
-        <p className="text-sm text-gray-800"><b>Recibimos tu pedido de cambio de horario.</b> Te escribimos por WhatsApp para coordinarlo.</p>
+        <p className="text-sm text-gray-800"><b>Recibimos tu pedido de cambio de horario.</b> {contact} te va a escribir por WhatsApp para coordinarlo. Cuando tengas el horario nuevo, acá vas a poder mandar el comprobante de la matrícula.</p>
         {resp.comment ? <p className="text-xs text-gray-500">Tu comentario: “{resp.comment}”</p> : null}
         {canEdit && <button onClick={() => setEditing(true)} className="text-xs font-semibold text-[#993556]">Cambiar mi respuesta</button>}
       </div></>);
@@ -229,18 +239,22 @@ export const EnrollmentStudentCard = ({ db, appId, student, preview = false, sho
     <Head badge={<span className="text-[11px] font-semibold bg-amber-300 text-amber-950 px-2 py-0.5 rounded-full">Abierto</span>} />
     <div className="p-4 space-y-3">
       {mode === null && (<>
+        <p className="text-sm text-gray-700">Ya podés reservar tu lugar para {cycle}. Contanos cómo seguís:</p>
         <p className="text-sm font-semibold text-gray-900">¿Seguís en {cycle} con tu horario?</p>
         <SchedBox />
         <button disabled={saving} onClick={() => save('keep')} className="w-full py-3 rounded-2xl text-sm font-semibold text-white bg-[#993556] active:bg-[#72243E] disabled:opacity-60">
           {saving ? 'Guardando…' : 'Sí, sigo con mi horario'}
         </button>
         <button onClick={() => setMode('change')} className="w-full py-3 rounded-2xl text-sm font-semibold text-gray-800 bg-white border border-gray-300">Quiero cambiar de horario</button>
+        <p className="text-[11px] text-gray-500 text-center -mt-1">El cambio lo coordinás con {contact} por WhatsApp.</p>
         <button onClick={() => setMode('leave')} className="w-full text-xs text-gray-500 py-1">No voy a seguir en {cycle}</button>
+        <p className="text-[11px] text-gray-500">Si seguís, después vas a poder mandar el comprobante de la matrícula (${fmtMoney(fee)}).</p>
+        <NoteBox />
         {editing && <button onClick={() => setEditing(false)} className="w-full text-xs text-gray-400">Cancelar</button>}
       </>)}
       {mode === 'change' && (<>
         <p className="text-sm font-semibold text-gray-900">Pedir cambio de horario</p>
-        <p className="text-xs text-gray-500">Contanos qué te queda mejor y te escribimos por WhatsApp para coordinarlo.</p>
+        <p className="text-xs text-gray-500">Contanos qué te queda mejor y {contact} te escribe por WhatsApp para coordinarlo.</p>
         <textarea value={comment} onChange={(e) => setComment(e.target.value.slice(0, 300))} rows={3} placeholder="Ej.: desde marzo salgo del trabajo a las 19"
           className="w-full rounded-2xl border border-gray-200 p-3 text-base focus:outline-none focus:ring-2 focus:ring-rose-200" />
         <button disabled={saving} onClick={() => save('change', { comment: comment.trim() })} className="w-full py-3 rounded-2xl text-sm font-semibold text-white bg-[#993556] disabled:opacity-60">{saving ? 'Enviando…' : 'Enviar pedido'}</button>
@@ -313,6 +327,8 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
       fee: cfg?.fee ?? 50000,
       payDeadline: cfg?.payDeadline || `${y}-12-31`,
       announceDays: cfg?.announceDays ?? 7,
+      contactName: cfg?.contactName || 'China',
+      note: cfg?.note ?? DEFAULT_ENROLLMENT_NOTE,
       active: cfg?.active ?? true,
       testOnly: cfg ? !!cfg.testOnly : true,
       testOpenNow: cfg ? !!cfg.testOpenNow : true,
@@ -357,6 +373,7 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
       await setDoc(doc(db, cfgPath(appId, cycle)), {
         cycle, title: form.title || `Inscripción ${cycle}`, studentsOpenAt: Timestamp.fromDate(a), publicOpenAt: Timestamp.fromDate(b),
         fee: Number(form.fee) || 0, payDeadline: form.payDeadline, announceDays: Number(form.announceDays) || 0, active: !!form.active,
+        contactName: (form.contactName || '').trim() || 'China', note: (form.note || '').trim(),
         testOnly: !!form.testOnly, testOpenNow: !!form.testOpenNow, testStudentIds: form.testStudentIds || [],
         updatedAt: serverTimestamp(),
       }, { merge: true });
@@ -454,6 +471,8 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
             <label className="flex flex-col gap-1">Matrícula ($)<input type="number" min="0" value={form.fee} onChange={(e) => setForm(f => ({ ...f, fee: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
             <label className="flex flex-col gap-1">Pagar hasta<input type="date" value={form.payDeadline} onChange={(e) => setForm(f => ({ ...f, payDeadline: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
             <label className="flex flex-col gap-1">Mostrar el aviso desde (días antes)<input type="number" min="0" max="60" value={form.announceDays} onChange={(e) => setForm(f => ({ ...f, announceDays: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
+            <label className="flex flex-col gap-1">Quién coordina los cambios<input value={form.contactName} onChange={(e) => setForm(f => ({ ...f, contactName: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
+            <label className="flex flex-col gap-1 sm:col-span-2">Aclaración sobre la matrícula (la ven los alumnos)<textarea rows={3} value={form.note} onChange={(e) => setForm(f => ({ ...f, note: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
             <label className="flex items-center gap-2 mt-5"><input type="checkbox" checked={!!form.active} onChange={(e) => setForm(f => ({ ...f, active: e.target.checked }))} className="accent-[#993556]" /> Activa (los alumnos la ven en su portal)</label>
             <div className="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-2">
               <label className="flex items-center gap-2 font-semibold text-amber-900"><input type="checkbox" checked={!!form.testOnly} onChange={(e) => setForm(f => ({ ...f, testOnly: e.target.checked }))} className="accent-[#993556]" /> 🧪 Modo prueba: solo la ven los alumnos de abajo</label>
