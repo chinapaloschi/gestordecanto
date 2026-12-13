@@ -50,8 +50,12 @@ service firebase.storage {
     }
 
     // COMPROBANTES
+    // get (abrir un archivo puntual) sigue permitido; list (ver la lista de
+    // archivos de un alumno) queda solo para el staff, así nadie puede
+    // recorrer los comprobantes de otros.
     match /artifacts/{appId}/students/{studentId}/receipts/{fileName} {
-      allow read: if request.auth != null;
+      allow get: if request.auth != null;
+      allow list: if isStaff();
       allow write: if request.auth != null
                      && isPublicAppPath(appId)
                      && request.resource.size < 15 * 1024 * 1024
@@ -64,7 +68,8 @@ service firebase.storage {
     // rechaza cualquier intento de borrar (el alumno o el admin ven "Borrar"
     // funcionar en la lista, pero el archivo real queda huérfano en Storage).
     match /artifacts/{appId}/students/{studentId}/voiceNotes/{fileName} {
-      allow read: if request.auth != null;
+      allow get: if request.auth != null;
+      allow list: if isStaff();
       allow create, update: if request.auth != null
                      && isPublicAppPath(appId)
                      && request.resource.size < 15 * 1024 * 1024
@@ -75,7 +80,8 @@ service firebase.storage {
     // VIDEOS Y FOTOS DE LA MUESTRA (MuestraMedia.jsx): sube solo el staff.
     // El alumno los ve con la URL de descarga (lleva token propio).
     match /artifacts/{appId}/muestras/{eventId}/{allPaths=**} {
-      allow read: if request.auth != null;
+      allow get: if request.auth != null;
+      allow list: if isStaff();
       allow create, update: if isStaff()
                      && request.resource.size < 4 * 1024 * 1024 * 1024
                      && (request.resource.contentType.matches('video/.*') ||
