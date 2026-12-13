@@ -253,6 +253,10 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
           rows: tickets.filter(t => t.eventId === ev.id),
         };
       })
+      // Se vuelve a chequear la fecha acá (no solo al abrir): si el portal
+      // quedó abierto desde antes de la muestra, al día siguiente igual
+      // desaparece sin tener que recargar.
+      .filter(g => (g.date || '') >= getLocalToday())
       .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   }, [tickets, eventsById]);
 
