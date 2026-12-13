@@ -89,6 +89,9 @@ function daysBetweenKeys(fromKey, toKey) {
 const capitalize = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 
 const STUDENT_SESSION_KEY = 'sp_checkin_student_id';
+// DNI del último ingreso en este celu: para completarlo solo si hay que
+// volver a entrar (con las reglas cerradas ya no se puede leer de la ficha).
+const STUDENT_DNI_KEY = 'sp_checkin_dni';
 
 // Antes el registro de notificaciones del alumno era completamente
 // silencioso (`.catch(() => {})`) — si fallaba, el alumno quedaba sin
@@ -747,14 +750,22 @@ const getCurrentWeekRange = () => {
             mustReauth = flag.exists() && flag.data()?.available === true;
           } catch { mustReauth = false; }
         }
-        const snap = await getDoc(doc(db, `artifacts/${appId}/students`, savedId));
         if (mustReauth) {
-          if (snap.exists() && snap.data()?.isArchived !== true && snap.data()?.dni) {
-            setDniInput(String(snap.data().dni));
+          let savedDni = '';
+          try { savedDni = localStorage.getItem(STUDENT_DNI_KEY) || ''; } catch {}
+          if (!savedDni) {
+            // Con las reglas viejas todavía se puede leer de la ficha; con las
+            // nuevas esto falla y el alumno escribe su DNI.
+            try {
+              const s0 = await getDoc(doc(db, `artifacts/${appId}/students`, savedId));
+              if (s0.exists() && s0.data()?.isArchived !== true && s0.data()?.dni) savedDni = String(s0.data().dni);
+            } catch {}
           }
+          if (savedDni) setDniInput(savedDni);
           setSecureNotice('Por seguridad, tocá "Continuar" para volver a entrar. Es una sola vez.');
           return;
         }
+        const snap = await getDoc(doc(db, `artifacts/${appId}/students`, savedId));
         // Si el alumno fue archivado (o el registro ya no existe) desde que
         // este celular guardó la sesión, el auto-login lo llevaba igual a
         // esa ficha vieja/congelada — mostrando datos de pago desactualizados
@@ -763,7 +774,7 @@ const getCurrentWeekRange = () => {
         if (snap.exists() && snap.data()?.isArchived !== true) {
           setPendingAutoStudent({ id: snap.id, ...snap.data() });
         } else {
-          localStorage.removeItem(STUDENT_SESSION_KEY);
+          localStorage.removeItem(STUDENT_SESSION_KEY); localStorage.removeItem(STUDENT_DNI_KEY);
         }
       } catch (e) { console.error('Auto-login portal:', e); }
     })();
@@ -796,7 +807,7 @@ const getCurrentWeekRange = () => {
   };
 
   const rejectAutoStudent = () => {
-    try { localStorage.removeItem(STUDENT_SESSION_KEY); } catch {}
+    try { localStorage.removeItem(STUDENT_SESSION_KEY); localStorage.removeItem(STUDENT_DNI_KEY); } catch {}
     setPendingAutoStudent(null);
     resetToAnonymousSession();
   };
@@ -804,7 +815,7 @@ const getCurrentWeekRange = () => {
 
 
   const cambiarUsuario = () => {
-    try { localStorage.removeItem(STUDENT_SESSION_KEY); } catch {}
+    try { localStorage.removeItem(STUDENT_SESSION_KEY); localStorage.removeItem(STUDENT_DNI_KEY); } catch {}
     resetToAnonymousSession();
     setSecureNotice('');
     setStudent(null);
@@ -850,7 +861,7 @@ const getCurrentWeekRange = () => {
         setSecureNotice('');
         setStudent(studentData);
         setStatus({ step: 'confirm', msg: 'Hacé clic en la clase de hoy para marcar tu presente.' });
-        try { localStorage.setItem(STUDENT_SESSION_KEY, studentData.id); } catch {}
+        try { localStorage.setItem(STUDENT_SESSION_KEY, studentData.id); localStorage.setItem(STUDENT_DNI_KEY, dni); } catch {}
 
         const welcomeKey = `welcome_seen_${studentData.id}`;
         if (!localStorage.getItem(welcomeKey)) {

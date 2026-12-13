@@ -18,6 +18,13 @@ export const DataCleanupModal = ({ db, appId, students = [], allPayments = [], s
   const [busy, setBusy] = React.useState(false);
   const [sel, setSel] = React.useState(() => new Set());
   const [q, setQ] = React.useState('');
+  const [secure, setSecure] = React.useState(null);
+  React.useEffect(() => {
+    if (!db || !appId) return;
+    getDocs(fsCollection(db, `artifacts/${appId}/secureLogins`)).then(s => {
+      const m = {}; s.docs.forEach(d => { m[d.id] = d.data(); }); setSecure(m);
+    }).catch(() => setSecure({}));
+  }, [db, appId]);
 
   // ---- 1) Pagos con formato viejo (dentro de cada alumno) ----
   const loadNested = async () => {
@@ -88,6 +95,19 @@ export const DataCleanupModal = ({ db, appId, students = [], allPayments = [], s
         <h3 className="text-base font-bold text-gray-900">🧹 Limpieza de datos</h3>
         <p className="text-xs text-gray-500">Nada se pierde: los pagos se archivan y los alumnos se archivan (se pueden recuperar).</p>
       </div>
+
+      {secure && (() => {
+        const act = (students || []).filter(s => s && !s.isArchived);
+        const ok = act.filter(s => secure[s.id]);
+        const missing = act.filter(s => !secure[s.id]).map(s => s.name || s.fullName).sort((a, b) => a.localeCompare(b, 'es'));
+        return (
+          <section className="rounded-2xl border border-sky-100 bg-sky-50/50 p-4 space-y-1.5">
+            <p className="text-sm font-semibold text-gray-900">🔒 Ingreso seguro al portal: {ok.length} de {act.length} alumnos</p>
+            <p className="text-xs text-gray-600">Los que ya entraron con su DNI desde el 30/11 tienen sesión propia. Cuando se cierren las fichas, a los demás el portal les va a pedir volver a entrar una vez.</p>
+            {missing.length > 0 && <p className="text-[11px] text-gray-500">Todavía no: {missing.join(', ')}</p>}
+          </section>
+        );
+      })()}
 
       <section className="rounded-2xl border border-gray-100 bg-white p-4 space-y-2">
         <p className="text-sm font-semibold text-gray-900">1. Pagos con formato viejo</p>

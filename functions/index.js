@@ -125,6 +125,8 @@ exports.confirmAttendance = functions.https.onCall(async (data, context) => {
   assertC(appId.length > 0, "Falta appId.");
   assertC(studentId.length > 0, "Falta studentId.");
   assertC(classId.length > 0, "Falta classId.");
+  // FASE 2: solo el propio alumno (sesión firmada por loginStudent) o el staff.
+  assertC(isStaffContext(context) || (context.auth && context.auth.uid === studentId), "Volvé a entrar al portal con tu DNI.");
 
   const db = admin.firestore();
   const todayD = todayKey();
@@ -316,6 +318,7 @@ exports.setTicketGuestName = functions.https.onCall(async (data, context) => {
   assertC(eventId.length > 0, "Falta eventId.");
   assertC(ticketId.length > 0, "Falta ticketId.");
   assertC(studentId.length > 0, "Falta studentId.");
+  assertC(isStaffContext(context) || (context.auth && context.auth.uid === studentId), "Volvé a entrar al portal con tu DNI.");
 
   const db = admin.firestore();
   const ticketRef = db.doc(`artifacts/${appId}/events/${eventId}/tickets/${ticketId}`);
