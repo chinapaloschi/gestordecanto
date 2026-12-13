@@ -27,7 +27,6 @@
         },
         { "source": "/escanear", "destination": "/#/scan", "type": 302 },
         { "source": "/escaneo",  "destination": "/#/scan", "type": 302 },
-        { "source": "/inscripcion2027", "destination": "/#/anotarme", "type": 302 },
         { "source": "/anotarme", "destination": "/#/anotarme", "type": 302 }
       ],
       "rewrites": [
