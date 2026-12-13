@@ -37,7 +37,10 @@ service cloud.firestore {
       // Subcolecciones de students que son financieras/privadas — a
       // diferencia de repertoire/receipts (pensadas para que el propio
       // alumno las vea), esto nunca debe quedar expuesto por el catch-all.
-      || (path.size() > 2 && path[0] == 'students' && path[2] == 'priceIncreases');
+      || (path.size() > 2 && path[0] == 'students' && path[2] == 'priceIncreases')
+      // Anotados del formulario público de inscripción: datos personales de
+      // gente de afuera, solo para el staff.
+      || (path.size() > 2 && path[0] == 'enrollments' && path[2] == 'public');
     }
 
     // ===================================================================
@@ -425,6 +428,12 @@ service cloud.firestore {
     match /artifacts/{appId}/enrollments/{cycle} {
       allow read: if isPublicAppPath(appId) || isStaff();
       allow write: if isStaff();
+    }
+    // Anotados del formulario público: los escribe solo la función
+    // submitPublicSignup (Admin SDK); el staff los lee y los actualiza.
+    match /artifacts/{appId}/enrollments/{cycle}/public/{id} {
+      allow read, update, delete: if isStaff();
+      allow create: if false;
     }
     match /artifacts/{appId}/enrollments/{cycle}/students/{sid} {
       allow read: if isPublicAppPath(appId) || isStaff();

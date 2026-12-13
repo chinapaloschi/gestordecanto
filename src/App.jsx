@@ -20,6 +20,7 @@ const PublicCheckInViewPIN = lazyWithRetry(() => import('./components/PublicChec
 const PublicTicketView = lazyWithRetry(() => import('./components/PublicTicketView.jsx').then(m => ({ default: m.PublicTicketView })));
 const ScanPage = lazyWithRetry(() => import('./components/ScanPage.jsx').then(m => ({ default: m.ScanPage })));
 const LenceriaStockModal = lazyWithRetry(() => import('./components/LenceriaStockModal.jsx').then(m => ({ default: m.LenceriaStockModal })));
+const InscripcionPublica = lazyWithRetry(() => import('./components/InscripcionPublica.jsx').then(m => ({ default: m.InscripcionPublica })));
 const InscripcionPage = lazyWithRetry(() => import('./components/InscripcionPage.jsx').then(m => ({ default: m.InscripcionPage })));
 const FinanzasStandalone = lazyWithRetry(() => import('./components/FinanzasStandalone.jsx').then(m => ({ default: m.FinanzasStandalone })));
 
@@ -102,7 +103,9 @@ export default function App() {
   };
 
   let content;
-  if (h.startsWith(ROUTES.INSCRIPCION)) {
+  if (h.startsWith(ROUTES.ANOTARME)) {
+    content = <InscripcionPublica db={db} appId={appId} />;
+  } else if (h.startsWith(ROUTES.INSCRIPCION)) {
     content = <InscripcionPage db={db} appId={appId} />;
   } else if (h.startsWith(ROUTES.CATALOGO)) {
     content = <PublicLenceriaCatalogo db={db} appId={appId} />;

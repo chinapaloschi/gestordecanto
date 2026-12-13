@@ -10,7 +10,7 @@
 //   artifacts/{appId}/enrollments/{cycle}/students/{id}   respuesta de cada alumno
 // No toca entradas, clases ni pagos existentes.
 import React from 'react';
-import { collection as fsCollection, doc, onSnapshot, query, where, setDoc, deleteDoc, serverTimestamp, Timestamp, deleteField } from 'firebase/firestore';
+import { collection as fsCollection, doc, onSnapshot, query, where, setDoc, deleteDoc, updateDoc, addDoc, serverTimestamp, Timestamp, deleteField } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { Modal, ModalHeader } from './Modal.jsx';
 import { MinimalReceiptUpload } from './UploadComponents.jsx';
@@ -115,7 +115,7 @@ export const EnrollmentStudentCard = ({ db, appId, student, preview = false, sho
   const announceDays = Number(cfg.announceDays ?? 7);
   const today = getLocalToday();
   const deadline = cfg.payDeadline || '';
-  const fee = Number(cfg.fee) || 0;
+  const fee = Number(resp?.fee ?? cfg.fee) || 0;
   const isOpen = now >= openAt || (isTester && cfg.testOpenNow === true);
   if (!isOpen && now < openAt - announceDays * 86400000) return null;
   if (!resp && deadline && today > deadline) return null;
@@ -295,7 +295,7 @@ const statusOf = (r) => {
   return r.receiptSentAt ? 'keepSent' : 'keep';
 };
 
-export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = [], scheduledClasses = [], showMessage }) => {
+export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, userId, students = [], scheduledClasses = [], showMessage }) => {
   const say = (t, k = 'success') => { try { showMessage && showMessage(t, k); } catch {} };
   const nextYear = String(new Date().getFullYear() + 1);
   const [cycle, setCycle] = React.useState(nextYear);
@@ -306,6 +306,9 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
   const [q, setQ] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [showCfg, setShowCfg] = React.useState(false);
+  const [tab, setTab] = React.useState('alumnos');
+  const [pub, setPub] = React.useState([]);
+  const [pubFilter, setPubFilter] = React.useState('activos');
 
   React.useEffect(() => {
     if (!isOpen || !db || !appId) return;
@@ -318,6 +321,12 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
     }, () => setResps({}));
   }, [isOpen, db, appId, cycle]);
   React.useEffect(() => {
+    if (!isOpen || !db || !appId) return;
+    return onSnapshot(fsCollection(db, `${cfgPath(appId, cycle)}/public`), (s) => {
+      setPub(s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (toDate(b.createdAt)?.getTime() || 0) - (toDate(a.createdAt)?.getTime() || 0)));
+    }, () => setPub([]));
+  }, [isOpen, db, appId, cycle]);
+  React.useEffect(() => {
     if (cfg === undefined) return;
     const y = Number(cycle) - 1;
     setForm({
@@ -328,6 +337,8 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
       payDeadline: cfg?.payDeadline || `${y}-12-31`,
       announceDays: cfg?.announceDays ?? 7,
       contactName: cfg?.contactName || 'China',
+      publicFee: cfg?.publicFee ?? 80000,
+      publicClosed: !!cfg?.publicClosed,
       note: cfg?.note ?? DEFAULT_ENROLLMENT_NOTE,
       active: cfg?.active ?? true,
       testOnly: cfg ? !!cfg.testOnly : true,
@@ -374,6 +385,8 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
         cycle, title: form.title || `Inscripción ${cycle}`, studentsOpenAt: Timestamp.fromDate(a), publicOpenAt: Timestamp.fromDate(b),
         fee: Number(form.fee) || 0, payDeadline: form.payDeadline, announceDays: Number(form.announceDays) || 0, active: !!form.active,
         contactName: (form.contactName || '').trim() || 'China', note: (form.note || '').trim(),
+        publicFee: Number(form.publicFee) || 0, publicClosed: !!form.publicClosed,
+        publicTestToken: cfg?.publicTestToken || Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10),
         testOnly: !!form.testOnly, testOpenNow: !!form.testOpenNow, testStudentIds: form.testStudentIds || [],
         updatedAt: serverTimestamp(),
       }, { merge: true });
@@ -471,6 +484,8 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
             <label className="flex flex-col gap-1">Matrícula ($)<input type="number" min="0" value={form.fee} onChange={(e) => setForm(f => ({ ...f, fee: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
             <label className="flex flex-col gap-1">Pagar hasta<input type="date" value={form.payDeadline} onChange={(e) => setForm(f => ({ ...f, payDeadline: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
             <label className="flex flex-col gap-1">Mostrar el aviso desde (días antes)<input type="number" min="0" max="60" value={form.announceDays} onChange={(e) => setForm(f => ({ ...f, announceDays: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
+            <label className="flex flex-col gap-1">Matrícula para alumnos nuevos ($)<input type="number" min="0" value={form.publicFee} onChange={(e) => setForm(f => ({ ...f, publicFee: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
+            <label className="flex items-center gap-2 mt-5"><input type="checkbox" checked={!!form.publicClosed} onChange={(e) => setForm(f => ({ ...f, publicClosed: e.target.checked }))} className="accent-[#993556]" /> Cerrar el formulario público</label>
             <label className="flex flex-col gap-1">Quién coordina los cambios<input value={form.contactName} onChange={(e) => setForm(f => ({ ...f, contactName: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
             <label className="flex flex-col gap-1 sm:col-span-2">Aclaración sobre la matrícula (la ven los alumnos)<textarea rows={3} value={form.note} onChange={(e) => setForm(f => ({ ...f, note: e.target.value }))} className="px-2 py-2 rounded-lg border border-gray-200 bg-white text-sm" /></label>
             <label className="flex items-center gap-2 mt-5"><input type="checkbox" checked={!!form.active} onChange={(e) => setForm(f => ({ ...f, active: e.target.checked }))} className="accent-[#993556]" /> Activa (los alumnos la ven en su portal)</label>
@@ -497,7 +512,19 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
           </div>
         )}
 
-        {cfg && (<>
+        {cfg && (
+          <div className="flex gap-1 p-1 rounded-xl bg-gray-100 w-fit">
+            {[['alumnos', `Alumnos actuales (${rows.length})`], ['publico', `Público (${pub.filter(p => p.status !== 'descartado' && !p.test).length})`]].map(([k, l]) => (
+              <button key={k} onClick={() => setTab(k)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${tab === k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'}`}>{l}</button>
+            ))}
+          </div>
+        )}
+
+        {cfg && tab === 'publico' && (
+          <PublicPanel db={db} appId={appId} userId={userId} cycle={cycle} cfg={cfg} pub={pub} filter={pubFilter} setFilter={setPubFilter} say={say} students={students} />
+        )}
+
+        {cfg && tab === 'alumnos' && (<>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
             {[['Inscriptos', count('keepPaid'), 'text-emerald-700'], ['Falta pagar', unpaidKeep.length, 'text-amber-700'], ['Piden cambio', count('change'), 'text-[#993556]'], ['No siguen', count(['leave', 'released']), 'text-gray-500'], ['Sin responder', count('none'), 'text-orange-600']].map(([l, n, c]) => (
               <div key={l} className="rounded-xl bg-gray-50 px-3 py-2 text-center"><p className={`text-xl font-bold tabular-nums ${c}`}>{n}</p><p className="text-[11px] text-gray-500">{l}</p></div>
@@ -557,5 +584,143 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, students = []
         </>)}
       </div>
     </Modal>
+  );
+};
+
+
+// ---------------- Pestaña "Público" ----------------
+const PUB_STATUS = {
+  nuevo: ['Nuevo', 'bg-sky-50 text-sky-800'],
+  contactado: ['Contactado', 'bg-amber-50 text-amber-800'],
+  asignado: ['Horario asignado', 'bg-rose-50 text-[#72243E]'],
+  alumno: ['Ya es alumno', 'bg-emerald-50 text-emerald-700'],
+  descartado: ['Descartado', 'bg-gray-100 text-gray-500'],
+};
+const L = {
+  classType: { individual: 'Individual', group: 'Grupal', choir: 'Coral', harmony: 'Armonía', unsure: 'No sabe' },
+  experience: { none: 'nunca cantó', some: 'un poco', yes: 'con profe' },
+  days: { lun: 'Lun', mar: 'Mar', mie: 'Mié', jue: 'Jue', vie: 'Vie', sab: 'Sáb' },
+  slots: { manana: 'mañana', tarde: 'tarde', noche: 'noche' },
+  source: { instagram: 'Instagram', recomendacion: 'Recomendación', google: 'Google', muestra: 'Muestra', otro: 'Otro' },
+};
+
+const PublicPanel = ({ db, appId, userId, cycle, cfg, pub, filter, setFilter, say, students }) => {
+  const link = `${window.location.origin}/inscripcion${cycle}`;
+  const testLink = `${window.location.origin}/#/anotarme?t=${cfg.publicTestToken || ''}`;
+  const copy = async (t) => { try { await navigator.clipboard.writeText(t); say('Link copiado'); } catch { say(t, 'info'); } };
+  const ref = (id) => doc(db, `${cfgPath(appId, cycle)}/public/${id}`);
+  const upd = async (p, data, msg) => { try { await updateDoc(ref(p.id), { ...data, updatedAt: serverTimestamp() }); if (msg) say(msg); } catch (e) { console.error(e); say(`Error: ${e.message}`, 'error'); } };
+
+  const assign = async (p) => {
+    const v = await appPrompt(`Horario ${cycle} para ${p.firstName} ${p.lastName} (ej. "Miércoles 16:00 · Individual"):`, p.assignedSchedule || '');
+    if (v === null || v === undefined) return;
+    const t = String(v).trim();
+    await upd(p, t ? { assignedSchedule: t, status: p.status === 'alumno' ? 'alumno' : 'asignado' } : { assignedSchedule: deleteField() }, t ? 'Horario asignado' : 'Horario quitado');
+  };
+  const toStudent = async (p) => {
+    if (!userId) { say('Falta la sesión del admin. Recargá la página.', 'error'); return; }
+    let dni = String(p.dni || '').replace(/\D/g, '');
+    if (dni.length < 7) {
+      const v = await appPrompt(`DNI de ${p.firstName} ${p.lastName} (lo usa para entrar a su portal):`, dni);
+      if (v === null || v === undefined) return;
+      dni = String(v).replace(/\D/g, '');
+      if (dni.length < 7) { say('DNI inválido.', 'error'); return; }
+    }
+    const fullName = `${p.firstName} ${p.lastName}`.trim();
+    const dup = (students || []).find(s => String(s.dni || '') === dni);
+    if (dup && !(await appConfirm(`Ya hay un alumno con ese DNI (${dup.name || dup.fullName}). ¿Crear otro igual?`))) return;
+    if (!(await appConfirm(`¿Dar de alta a ${fullName} como alumno?\n\nVa a poder entrar al portal con su DNI y ahí pagar la matrícula de $${fmtMoney(cfg.publicFee ?? 80000)}.`))) return;
+    try {
+      const pin4 = dni.slice(-4);
+      const wa = p.minor && p.guardianWhatsapp ? p.guardianWhatsapp : p.whatsapp;
+      const typeMap = { individual: 'individual', group: 'group', choir: 'choir', harmony: 'harmony' };
+      const notes = [
+        `Inscripción ${cycle} (formulario público).`,
+        p.minor ? `Menor (${p.age}). Responsable: ${p.guardianName} · ${p.guardianWhatsapp}. WhatsApp propio: ${p.whatsapp}.` : `Edad: ${p.age}.`,
+        p.comment ? `Comentario: ${p.comment}` : '',
+      ].filter(Boolean).join(' ');
+      const st = await addDoc(fsCollection(db, `artifacts/${appId}/students`), {
+        name: fullName, contactInfo: [wa, p.email].filter(Boolean).join(' / ') || '-',
+        whatsapp: wa, email: p.email || '', dni, pin4, birthDate: null, vocal: '', level: '',
+        defaultClassType: typeMap[p.classType] || 'individual', notes, createdAt: new Date(), userId,
+      });
+      await setDoc(doc(db, `artifacts/${appId}/pinIndex/${pin4}/entries/${st.id}`), { studentId: st.id, studentName: fullName, dniLast4: pin4, createdAt: new Date() });
+      await setDoc(doc(db, `${cfgPath(appId, cycle)}/students/${st.id}`), {
+        studentId: st.id, studentName: fullName, cycle, choice: 'keep', fromPublic: true,
+        fee: Number(cfg.publicFee ?? 80000), currentSchedule: '', ...(p.assignedSchedule ? { assignedSchedule: p.assignedSchedule } : {}),
+        respondedAt: serverTimestamp(), updatedAt: serverTimestamp(), byStaff: true,
+      }, { merge: true });
+      await upd(p, { status: 'alumno', studentId: st.id, dni });
+      say(`${fullName} ya es alumno. Entra al portal con su DNI.`);
+    } catch (e) { console.error(e); say(`Error: ${e.message}`, 'error'); }
+  };
+  const remove = async (p) => {
+    if (!(await appConfirm(`¿Borrar la inscripción de prueba de ${p.firstName} ${p.lastName}?`))) return;
+    try { await deleteDoc(ref(p.id)); say('Borrada'); } catch (e) { say(`Error: ${e.message}`, 'error'); }
+  };
+  const waLink = (p) => {
+    const raw = p.minor && p.guardianWhatsapp ? p.guardianWhatsapp : p.whatsapp;
+    const hi = p.minor ? `Hola ${p.guardianName.split(' ')[0] || ''}! Te escribo del Estudio de Canto Sandra Paloschi por la inscripción de ${p.firstName} para ${cycle}.` : `Hola ${p.firstName}! Te escribo del Estudio de Canto Sandra Paloschi por tu inscripción ${cycle}.`;
+    return buildWhatsappLink(raw, `${hi} `);
+  };
+
+  const shown = pub.filter(p => filter === 'todos' ? true : filter === 'activos' ? (p.status !== 'descartado' && p.status !== 'alumno') : p.status === filter);
+  return (
+    <div className="space-y-3">
+      <div className="rounded-2xl border border-gray-100 bg-gray-50 p-3 text-xs text-gray-700 space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold">Link para compartir:</span>
+          <code className="px-2 py-1 rounded bg-white border border-gray-200 text-[11px] break-all">{link}</code>
+          <button onClick={() => copy(link)} className="px-2 py-1 rounded-lg bg-[#993556] text-white font-semibold">Copiar</button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Abre: <b>{fmtWhen(cfg.publicOpenAt)}</b>{cfg.publicClosed ? ' · ahora está CERRADO' : ''} · Matrícula nuevos: <b>${fmtMoney(cfg.publicFee ?? 80000)}</b></span>
+          {cfg.publicTestToken && <button onClick={() => copy(testLink)} className="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 font-semibold">🧪 Copiar link de prueba (abre ya)</button>}
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {[['activos', 'Pendientes'], ['nuevo', 'Nuevos'], ['contactado', 'Contactados'], ['asignado', 'Con horario'], ['alumno', 'Ya alumnos'], ['descartado', 'Descartados'], ['todos', 'Todos']].map(([k, l]) => (
+          <button key={k} onClick={() => setFilter(k)} className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${filter === k ? 'bg-[#993556] text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>
+            {l} {k === 'todos' ? pub.length : k === 'activos' ? pub.filter(p => p.status !== 'descartado' && p.status !== 'alumno').length : pub.filter(p => p.status === k).length}
+          </button>
+        ))}
+      </div>
+      <div className="rounded-2xl border border-gray-100 bg-white divide-y divide-gray-50">
+        {shown.length === 0 && <p className="p-4 text-xs text-gray-400 text-center">No hay anotados en este filtro.</p>}
+        {shown.map(p => {
+          const S = PUB_STATUS[p.status] || PUB_STATUS.nuevo; const wa = waLink(p);
+          const when = toDate(p.createdAt);
+          return (
+            <div key={p.id} className="px-3 py-3 text-sm space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="flex-1 min-w-[150px] font-semibold text-gray-900">{p.firstName} {p.lastName}{p.test ? <span className="ml-1.5 text-[10px] font-bold text-amber-700">PRUEBA</span> : null}</span>
+                <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${S[1]}`}>{S[0]}</span>
+              </div>
+              <p className="text-xs text-gray-600">
+                {p.age} años · {L.classType[p.classType] || '—'} · {L.experience[p.experience] || '—'}
+                {(p.days || []).length ? ` · ${(p.days || []).map(d => L.days[d]).join(', ')}` : ''}{(p.slots || []).length ? ` (${(p.slots || []).map(x => L.slots[x]).join(', ')})` : ''}
+                {p.source ? ` · ${L.source[p.source]}` : ''}{when ? ` · ${when.toLocaleDateString('es-AR')} ${when.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}` : ''}
+              </p>
+              <p className="text-xs text-gray-500">📱 {p.whatsapp} · ✉️ {p.email}{p.dni ? ` · DNI ${p.dni}` : ''}</p>
+              {p.minor && <p className="text-xs text-[#72243E]">Menor · Responsable: {p.guardianName} · {p.guardianWhatsapp}</p>}
+              {p.comment && <p className="text-xs text-gray-700">💬 “{p.comment}”</p>}
+              {p.assignedSchedule && <p className="text-xs text-gray-800">🗓 Horario: <b>{p.assignedSchedule}</b></p>}
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {wa && <a href={wa} target="_blank" rel="noreferrer" onClick={() => { if (p.status === 'nuevo') upd(p, { status: 'contactado' }); }} className="px-2 py-1 rounded-lg text-[11px] font-semibold text-white bg-[#25D366]">WhatsApp</a>}
+                {p.status !== 'alumno' && <button onClick={() => assign(p)} className="px-2 py-1 rounded-lg text-[11px] font-semibold text-[#72243E] bg-rose-50">{p.assignedSchedule ? 'Cambiar horario' : 'Asignar horario'}</button>}
+                {p.status !== 'alumno' && <button onClick={() => toStudent(p)} className="px-2 py-1 rounded-lg text-[11px] font-semibold text-emerald-800 bg-emerald-50">Pasar a alumno</button>}
+                {p.status !== 'alumno' && (
+                  <select value={p.status || 'nuevo'} onChange={(e) => upd(p, { status: e.target.value })} className="px-1.5 py-1 rounded-lg border border-gray-200 text-[11px] text-gray-600 bg-white">
+                    {['nuevo', 'contactado', 'asignado', 'descartado'].map(k => <option key={k} value={k}>{PUB_STATUS[k][0]}</option>)}
+                  </select>
+                )}
+                {p.test && <button onClick={() => remove(p)} className="ml-auto px-2 py-1 rounded-lg text-[11px] font-semibold text-gray-500 bg-gray-50">Borrar prueba</button>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-[11px] text-gray-400">"Pasar a alumno" lo da de alta con su DNI (entra al portal con él) y le deja lista la matrícula para pagar desde su portal. Después agendale sus clases como siempre.</p>
+    </div>
   );
 };

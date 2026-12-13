@@ -18,6 +18,7 @@ export const ROUTES = {
   TICKET:      '#/ticket',
   LENCERIA:    '#/lenceria',
   INSCRIPCION: '#/inscripcion',
+  ANOTARME:    '#/anotarme',
   FINANZAS:    '#/finanzas',
   SCAN:        '#/scan',
 };

@@ -2263,7 +2263,7 @@ size="full"
 
 />
 
-{showEnrollmentModal && <EnrollmentAdminModal isOpen={showEnrollmentModal} onClose={() => setShowEnrollmentModal(false)} db={db} appId={appId} students={students} scheduledClasses={scheduledClasses} showMessage={showMessage} />}
+{showEnrollmentModal && <EnrollmentAdminModal isOpen={showEnrollmentModal} onClose={() => setShowEnrollmentModal(false)} db={db} appId={appId} userId={userId} students={students} scheduledClasses={scheduledClasses} showMessage={showMessage} />}
 <MassEventsAdminModal
 
   isOpen={showMassEventsModal}

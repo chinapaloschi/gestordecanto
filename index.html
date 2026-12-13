@@ -11,7 +11,7 @@
         try {
           var hash   = window.location.hash || '';
           var search = window.location.search || '';
-          var PUBLIC = ['/checkin', '/muestras', '/portal', '/ticket', '/inscripcion'];
+          var PUBLIC = ['/checkin', '/muestras', '/portal', '/ticket', '/inscripcion', '/anotarme'];
           var isPublic = PUBLIC.some(function(r) { return hash.startsWith('#' + r); });
           var isFinanzas = hash.startsWith('#/finanzas');
           var isScan = hash.startsWith('#/scan');

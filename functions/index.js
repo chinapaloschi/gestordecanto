@@ -456,6 +456,81 @@ exports.loginStudent = functions.https.onCall(async (data, context) => {
 // del cliente: valida que el path pertenezca realmente a ese alumno y usa el
 // tamaño/tipo reales del archivo ya subido en lugar de confiar en lo que
 // declaró el cliente.
+// ---------------- Inscripción pública al ciclo siguiente ----------------
+// El formulario público (#/anotarme) NO escribe directo en Firestore: manda
+// todo acá. Se valida cada campo, se frena el spam (campo trampa, límite por
+// IP, uno por número de WhatsApp) y se guarda en
+// artifacts/{appId}/enrollments/{ciclo}/public/wa_{numero}, que solo el
+// staff puede leer.
+exports.submitPublicSignup = functions.https.onCall(async (data, context) => {
+  const appId = DEFAULT_APP_ID;
+  const db = admin.firestore();
+  // Campo trampa: una persona no lo ve; un robot lo completa. Se responde OK
+  // para que no insista, pero no se guarda nada.
+  if (String(data?.website || "").trim()) return { ok: true };
+
+  const cycle = String(data?.cycle || "").replace(/\D/g, "").slice(0, 4);
+  assertC(cycle.length === 4, "Ciclo inválido.");
+  const cfgSnap = await db.doc(`artifacts/${appId}/enrollments/${cycle}`).get();
+  const cfg = cfgSnap.exists ? cfgSnap.data() : null;
+  assertC(cfg && cfg.active === true && cfg.publicClosed !== true, "La inscripción no está abierta.");
+  const openAt = cfg.publicOpenAt && cfg.publicOpenAt.toMillis ? cfg.publicOpenAt.toMillis() : Infinity;
+  const isTest = !!cfg.publicTestToken && String(data?.testToken || "") === String(cfg.publicTestToken);
+  assertC(Date.now() >= openAt || isTest, "La inscripción todavía no abrió.");
+
+  const str = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  const txt = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim().slice(0, max);
+  const firstName = str(data?.firstName, 60);
+  const lastName = str(data?.lastName, 60);
+  const whatsapp = String(data?.whatsapp || "").replace(/\D/g, "").slice(0, 15);
+  const email = str(data?.email, 120).toLowerCase();
+  const age = parseInt(String(data?.age || ""), 10);
+  assertC(firstName.length >= 2 && lastName.length >= 2, "Completá nombre y apellido.");
+  assertC(whatsapp.length >= 8, "Revisá el número de WhatsApp.");
+  assertC(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email), "Revisá el email.");
+  assertC(Number.isFinite(age) && age >= 4 && age <= 99, "Revisá la edad.");
+  const minor = age < 18;
+  const guardianName = minor ? str(data?.guardianName, 80) : "";
+  const guardianWhatsapp = minor ? String(data?.guardianWhatsapp || "").replace(/\D/g, "").slice(0, 15) : "";
+  if (minor) assertC(guardianName.length >= 2 && guardianWhatsapp.length >= 8, "Completá los datos del adulto responsable.");
+
+  const pick = (v, allowed) => (Array.isArray(v) ? v : []).map(String).filter((x) => allowed.includes(x)).filter((x, i, a) => a.indexOf(x) === i);
+  const one = (v, allowed, def) => (allowed.includes(String(v)) ? String(v) : def);
+  const classType = one(data?.classType, ["individual", "group", "choir", "harmony", "unsure"], "unsure");
+  const experience = one(data?.experience, ["none", "some", "yes"], "none");
+  const days = pick(data?.days, ["lun", "mar", "mie", "jue", "vie", "sab"]);
+  const slots = pick(data?.slots, ["manana", "tarde", "noche"]);
+  const source = one(data?.source, ["instagram", "recomendacion", "google", "muestra", "otro"], "otro");
+  const dni = String(data?.dni || "").replace(/\D/g, "").slice(0, 9);
+  const comment = txt(data?.comment, 600);
+  assertC(data?.accepted === true, "Falta aceptar las condiciones.");
+
+  // Límite por IP: 6 envíos por hora.
+  const ip = String(context.rawRequest?.ip || "unknown").replace(/[^\w.:-]/g, "_").slice(0, 64);
+  const rateRef = db.doc(`artifacts/${appId}/loginAttempts/signup_${ip}`);
+  const ref = db.doc(`artifacts/${appId}/enrollments/${cycle}/public/wa_${whatsapp}`);
+  const result = await db.runTransaction(async (tx) => {
+    const rate = await tx.get(rateRef);
+    const now = Date.now();
+    const r = rate.exists ? rate.data() : {};
+    const windowStart = Number(r.windowStart) || 0;
+    const count = now - windowStart < 3600000 ? Number(r.count) || 0 : 0;
+    if (count >= 6) throw new functions.https.HttpsError("resource-exhausted", "Se enviaron demasiadas inscripciones desde esta conexión. Probá más tarde.");
+    tx.set(rateRef, { windowStart: count === 0 ? now : windowStart, count: count + 1 }, { merge: true });
+
+    const existing = await tx.get(ref);
+    if (existing.exists) return { duplicate: true };
+    tx.set(ref, {
+      cycle, firstName, lastName, whatsapp, email, age, minor, guardianName, guardianWhatsapp,
+      classType, experience, days, slots, source, dni, comment,
+      status: "nuevo", test: isTest && Date.now() < openAt,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    return { duplicate: false };
+  });
+  return { ok: true, duplicate: !!result.duplicate };
+});
+
 exports.submitReceipt = functions.https.onCall(async (data, context) => {
   const appId = String(data?.appId || "");
   const studentId = String(data?.studentId || "");
