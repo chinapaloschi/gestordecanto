@@ -32,12 +32,15 @@ service cloud.firestore {
         'adminTokens', 'reminderLog', 'loginAttempts',
         'fixedPayments', 'fixedPaymentSettings', 'fixedPaymentReminderLog',
         'scanAccess', 'studentPins', 'secureLogins', 'trialRequests',
+        'legacyPaymentsArchive', 'paymentReminderLog',
         'pinIndex', 'attendance'
       ])
       // Subcolecciones de students que son financieras/privadas — a
       // diferencia de repertoire/receipts (pensadas para que el propio
       // alumno las vea), esto nunca debe quedar expuesto por el catch-all.
       || (path.size() > 2 && path[0] == 'students' && path[2] == 'priceIncreases')
+      // Pagos con formato viejo dentro de cada alumno: la app ya no los lee.
+      || (path.size() > 2 && path[0] == 'students' && path[2] == 'payments')
       // Anotados del formulario público de inscripción: datos personales de
       // gente de afuera, solo para el staff.
       || (path.size() > 2 && path[0] == 'enrollments' && path[2] == 'public');
