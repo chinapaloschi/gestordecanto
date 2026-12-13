@@ -498,8 +498,9 @@ exports.submitPublicSignup = functions.https.onCall(async (data, context) => {
   const one = (v, allowed, def) => (allowed.includes(String(v)) ? String(v) : def);
   const classType = one(data?.classType, ["individual", "group", "choir", "harmony", "unsure"], "unsure");
   const experience = one(data?.experience, ["none", "some", "yes"], "none");
-  const days = pick(data?.days, ["lun", "mar", "mie", "jue", "vie", "sab"]);
-  const slots = pick(data?.slots, ["manana", "tarde", "noche"]);
+  // Clases: lunes a jueves, de 12 a 19 hs.
+  const days = pick(data?.days, ["lun", "mar", "mie", "jue"]);
+  const slots = pick(data?.slots, ["12-14", "14-16", "16-19"]);
   const source = one(data?.source, ["instagram", "recomendacion", "google", "muestra", "otro"], "otro");
   const dni = String(data?.dni || "").replace(/\D/g, "").slice(0, 9);
   const comment = txt(data?.comment, 600);

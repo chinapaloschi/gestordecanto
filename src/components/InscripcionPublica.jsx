@@ -7,8 +7,8 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { DEFAULT_ENROLLMENT_NOTE } from './Inscripcion.jsx';
 import { isHolidayLogoOn } from '../utils/businessRules.js';
 
-const DAYS = [['lun', 'Lun'], ['mar', 'Mar'], ['mie', 'Mié'], ['jue', 'Jue'], ['vie', 'Vie'], ['sab', 'Sáb']];
-const SLOTS = [['manana', 'Mañana'], ['tarde', 'Tarde'], ['noche', 'Noche']];
+const DAYS = [['lun', 'Lunes'], ['mar', 'Martes'], ['mie', 'Miércoles'], ['jue', 'Jueves']];
+const SLOTS = [['12-14', '12 a 14 hs'], ['14-16', '14 a 16 hs'], ['16-19', '16 a 19 hs']];
 const TYPES = [['individual', 'Individual'], ['group', 'Grupal'], ['choir', 'Coral'], ['harmony', 'Armonía'], ['unsure', 'Todavía no sé']];
 const EXP = [['none', 'Nunca canté'], ['some', 'Un poco, por mi cuenta'], ['yes', 'Sí, con profe']];
 const SOURCES = [['instagram', 'Instagram'], ['recomendacion', 'Me lo recomendaron'], ['google', 'Google'], ['muestra', 'Fui a una muestra'], ['otro', 'Otro']];
@@ -141,8 +141,9 @@ export const InscripcionPublica = ({ db, appId }) => {
               <h2 className="text-lg font-semibold">Tus clases</h2>
               <div><p className="text-sm font-semibold text-gray-800 mb-2">¿Qué tipo de clase te interesa?</p><div className="flex flex-wrap gap-2">{TYPES.map(([v, l]) => <Chip key={v} on={f.classType === v} onClick={() => setF(p => ({ ...p, classType: v }))}>{l}</Chip>)}</div></div>
               <div><p className="text-sm font-semibold text-gray-800 mb-2">¿Cantaste antes?</p><div className="flex flex-wrap gap-2">{EXP.map(([v, l]) => <Chip key={v} on={f.experience === v} onClick={() => setF(p => ({ ...p, experience: v }))}>{l}</Chip>)}</div></div>
+              <p className="rounded-2xl bg-rose-50 px-3.5 py-2.5 text-sm text-[#72243E]">🗓 Las clases son de <b>lunes a jueves, de 12 a 19 hs</b>.</p>
               <div><p className="text-sm font-semibold text-gray-800 mb-2">¿Qué días te quedan mejor?</p><div className="flex flex-wrap gap-2">{DAYS.map(([v, l]) => <Chip key={v} on={f.days.includes(v)} onClick={() => toggle('days', v)}>{l}</Chip>)}</div></div>
-              <div><p className="text-sm font-semibold text-gray-800 mb-2">¿En qué franja?</p><div className="flex flex-wrap gap-2">{SLOTS.map(([v, l]) => <Chip key={v} on={f.slots.includes(v)} onClick={() => toggle('slots', v)}>{l}</Chip>)}</div></div>
+              <div><p className="text-sm font-semibold text-gray-800 mb-2">¿En qué horario?</p><div className="flex flex-wrap gap-2">{SLOTS.map(([v, l]) => <Chip key={v} on={f.slots.includes(v)} onClick={() => toggle('slots', v)}>{l}</Chip>)}</div></div>
               <div><p className="text-sm font-semibold text-gray-800 mb-2">¿Cómo nos conociste?</p><div className="flex flex-wrap gap-2">{SOURCES.map(([v, l]) => <Chip key={v} on={f.source === v} onClick={() => setF(p => ({ ...p, source: v }))}>{l}</Chip>)}</div></div>
               <Field label="¿Algo más que quieras contarnos? (opcional)"><textarea className={inputCls} rows={3} value={f.comment} onChange={set('comment')} maxLength={600} placeholder="Estilos que te gustan, objetivos, horarios que no podés…" /></Field>
             </section>
