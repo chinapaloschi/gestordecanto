@@ -546,6 +546,9 @@ exports.submitReceipt = functions.https.onCall(async (data, context) => {
   assertC(appId.length > 0, "Falta appId.");
   assertC(studentId.length > 0, "Falta studentId.");
   assertC(storagePath.length > 0, "Falta el archivo.");
+  // Solo el propio alumno (sesión firmada por loginStudent, uid = id del
+  // alumno) o el staff pueden registrar un comprobante a su nombre.
+  assertC(isStaffContext(context) || (context.auth && context.auth.uid === studentId), "Volvé a entrar al portal con tu DNI.");
 
   const expectedPrefix = `artifacts/${appId}/students/${studentId}/receipts/`;
   assertC(storagePath.startsWith(expectedPrefix), "Ruta de archivo inválida.");
