@@ -46,6 +46,7 @@ import { RescheduleModal } from './RescheduleModal.jsx';
 import { PaymentsDiagnosticModal } from './PaymentsDiagnosticModal.jsx';
 import { DataCleanupModal } from './DataCleanup.jsx';
 import { HorariosMapModal, EstadisticasModal } from './AdminInsights.jsx';
+import { ExAlumnosModal } from './ExAlumnos.jsx';
 import { openAdminPanel } from '../utils/adminEvents.js';
 
 import { EventModal } from './EventModal.jsx';
@@ -411,6 +412,7 @@ const [showMassEventsModal, setShowMassEventsModal] = useState(false);
 const [showEnrollmentModal, setShowEnrollmentModal] = useState(false);
 const [showDataCleanup, setShowDataCleanup] = useState(false);
 const [showHorariosMap, setShowHorariosMap] = useState(false);
+const [showExAlumnos, setShowExAlumnos] = useState(false);
 const [showEstadisticas, setShowEstadisticas] = useState(false);
 const [showAvailableSlotsModal, setShowAvailableSlotsModal] = useState(false);
 const [showTrialRequestsModal, setShowTrialRequestsModal] = useState(false);
@@ -672,6 +674,7 @@ const closeAddStudentForm = useCallback(() => {
             { label: 'Eventos masivos', action: () => setShowMassEventsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg> },
             { label: 'Bloquear días', action: () => setShowBlockDaysModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M13.477 14.89A6 6 0 015.11 6.524l8.367 8.368zm1.414-1.414L6.524 5.11a6 6 0 018.367 8.367zM18 10a8 8 0 11-16 0 8 8 0 0116 0z" clipRule="evenodd"/></svg> },
             { label: 'Disponibilidad', action: () => setShowAvailableSlotsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> },
+            { label: 'Ex alumnos', action: () => setShowExAlumnos(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 10h8M8 14h5M21 12c0 4.4-4 8-9 8a9.9 9.9 0 01-4-.8L3 20l1.3-3.9A7.6 7.6 0 013 12c0-4.4 4-8 9-8s9 3.6 9 8z"/></svg> },
             { label: 'Mapa de horarios', action: () => setShowHorariosMap(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16v14H4zM4 10h16M9 5v14M14 5v14"/></svg> },
             { label: 'Inscripción ' + (new Date().getFullYear() + 1), action: () => setShowEnrollmentModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg> },
             { label: 'Pre-inscriptos', action: () => setShowTrialRequestsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg> },
@@ -2301,6 +2304,7 @@ size="full"
 {showExercisePacksModal && (
   <ExercisePacksManager db={db} appId={appId} onClose={() => setShowExercisePacksModal(false)} />
 )}
+{showExAlumnos && <ExAlumnosModal isOpen={showExAlumnos} onClose={() => setShowExAlumnos(false)} db={db} appId={appId} students={students} scheduledClasses={scheduledClasses} allPayments={allPayments} />}
 {showHorariosMap && <HorariosMapModal isOpen={showHorariosMap} onClose={() => setShowHorariosMap(false)} db={db} appId={appId} students={students} scheduledClasses={scheduledClasses} />}
 {showEstadisticas && <EstadisticasModal isOpen={showEstadisticas} onClose={() => setShowEstadisticas(false)} students={students} scheduledClasses={scheduledClasses} allPayments={allPayments} />}
 <Modal isOpen={showDataCleanup} onClose={() => setShowDataCleanup(false)} size="lg">{showDataCleanup && <DataCleanupModal db={db} appId={appId} students={students} allPayments={allPayments} scheduledClasses={scheduledClasses} showMessage={showMessage} />}</Modal>
