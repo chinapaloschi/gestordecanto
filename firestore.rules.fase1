@@ -1,0 +1,477 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // === Funciones de ayuda ===
+    function isPublicAppPath(appId) {
+      return appId == '1:786390581865:web:ed47531cf7415ae5ca18f8';
+    }
+
+    // El claim "staff" lo otorga la Cloud Function ensureStaffClaim (ver
+    // functions/index.js) la primera vez que cada cuenta hace login después
+    // de este cambio. El chequeo por email queda como red de contención: si
+    // alguien todavía no tiene el claim en su token (por ejemplo, no volvió
+    // a loguearse desde que se agregó esto), igual puede entrar. No se saca
+    // hasta confirmar que todas las cuentas de staff ya tienen el claim.
+    function isStaff() {
+      return request.auth != null &&
+        (request.auth.token.staff == true ||
+         request.auth.token.email in [
+          'sandrupaloschi@gmail.com',
+          'gracielamargheritis8@gmail.com',
+          'javicampa010@gmail.com'
+        ]);
+    }
+
+    // Colecciones internas (financieras / de seguridad) que nunca deben ser
+    // legibles públicamente, aunque vivan bajo el mismo appId público que el
+    // resto de los datos. Sin esto, el catch-all de más abajo las expondría.
+    function isInternalOnlyCollection(path) {
+      return (path.size() > 0 && path[0] in [
+        'expenses', 'expenseCategories', 'extraIncomes',
+        'adminTokens', 'reminderLog', 'loginAttempts',
+        'fixedPayments', 'fixedPaymentSettings', 'fixedPaymentReminderLog',
+        'scanAccess', 'studentPins', 'secureLogins', 'trialRequests',
+        'legacyPaymentsArchive', 'paymentReminderLog',
+        'pinIndex', 'attendance'
+      ])
+      // Subcolecciones de students que son financieras/privadas — a
+      // diferencia de repertoire/receipts (pensadas para que el propio
+      // alumno las vea), esto nunca debe quedar expuesto por el catch-all.
+      || (path.size() > 2 && path[0] == 'students' && path[2] == 'priceIncreases')
+      // Pagos con formato viejo dentro de cada alumno: la app ya no los lee.
+      || (path.size() > 2 && path[0] == 'students' && path[2] == 'payments')
+      // Anotados del formulario público de inscripción: datos personales de
+      // gente de afuera, solo para el staff.
+      || (path.size() > 2 && path[0] == 'enrollments' && path[2] == 'public');
+    }
+
+    // ===================================================================
+    // ------------------- REGLAS ESPECÍFICAS PRIMERO --------------------
+    // ===================================================================
+
+    // REGLA PARA COMPROBANTES
+    // El alta ahora la hace exclusivamente la función submitReceipt (Admin
+    // SDK, bypassea estas reglas) — valida el path real y lee tamaño/tipo
+    // reales del archivo en vez de confiar en lo que declara el cliente.
+    match /artifacts/{appId}/students/{studentId}/receipts/{docId} {
+      allow create: if false;
+      // El alumno necesita ver el estado de sus propios comprobantes ya
+      // enviados (pantalla "Pagar mi cuota" del portal público).
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow update: if isStaff();
+      allow delete: if false;
+    }
+
+    // --- REGLAS PÚBLICAS (lectura para alumnos) ---
+
+    // Solo staff: nombre + últimos 4 del DNI. El portal no lo lee; el
+    // check-in lo consulta desde la función listTodayClassesByPin (Admin SDK).
+    match /artifacts/{appId}/pinIndex/{pin}/entries/{entryId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /artifacts/{appId}/students/{studentId} {
+      allow read: if isPublicAppPath(appId);
+      // El alumno puede actualizar su propia foto de perfil y el resultado del
+      // detector de rango vocal (Herramientas) — nada más. El plan era exigir
+      // también request.auth.uid == studentId (mismo motivo que en
+      // storage.rules), pero se revirtió: a la cuenta de servicio le falta el
+      // permiso IAM para firmar el custom token que loginStudent necesita
+      // para atar esa sesión, así que ningún alumno pasaba el chequeo y
+      // quedaban todos bloqueados. Volver a agregarlo una vez que se otorgue
+      // "Service Account Token Creator" (ver storage.rules).
+      allow update: if isPublicAppPath(appId)
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoURL', 'vocalRange'])
+                  && request.resource.data.dni == resource.data.dni;
+      allow write: if isStaff();
+      allow delete: if isStaff();
+    }
+
+    // Pagos y paquetes/cuotas del alumno — el portal público consulta esto
+    // con filtros (where studentId/paymentMethod/isPaidForPackage) para
+    // calcular la cuota pendiente. Antes dependía solo del catch-all
+    // genérico del final (misma colección, mismo permiso en teoría), pero
+    // esa regla usa un path comodín recursivo ({path=**}) — para consultas
+    // con filtros (no una lectura puntual de un documento) Firestore a veces
+    // no puede probar que esa regla aplica de forma seria y rechaza con
+    // "permission-denied" en vez de conceder el acceso. Una regla explícita
+    // y directa sobre esta colección puntual no tiene esa ambigüedad.
+    match /artifacts/{appId}/payments/{paymentId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow write: if isStaff();
+    }
+    match /artifacts/{appId}/students/{studentId}/payments/{paymentId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow write: if isStaff();
+    }
+
+    // Grabaciones de voz enviadas por el alumno ("Herramientas → Grabador de
+    // voz → Enviar a Sandra"). El alumno crea la suya y puede borrar sus
+    // propios envíos ("Mis envíos"); solo el staff las marca como escuchadas.
+    match /artifacts/{appId}/students/{studentId}/voiceNotes/{noteId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow create: if isPublicAppPath(appId)
+                  && request.auth != null
+                  && request.resource.data.studentId == studentId
+                  && request.resource.data.status == 'pending_review'
+                  && request.resource.data.keys().hasOnly([
+                        'url', 'filename', 'storagePath', 'durationSecs', 'createdAt', 'studentId', 'status'
+                      ]);
+      allow update: if isStaff();
+      allow delete: if isPublicAppPath(appId) || isStaff();
+    }
+
+    // Sesiones de práctica registradas por el alumno (cronómetro de
+    // Herramientas). Solo crea y lee su propio total semanal.
+    match /artifacts/{appId}/students/{studentId}/practiceSessions/{sessionId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow create: if isPublicAppPath(appId)
+                  && request.auth != null
+                  && request.resource.data.studentId == studentId
+                  && request.resource.data.keys().hasOnly(['durationSecs', 'createdAt', 'studentId', 'date']);
+      allow update, delete: if isStaff();
+    }
+
+    // Presente Y ausente pasan los dos por confirmAttendance (Cloud
+    // Function, Admin SDK) desde hoy -- valida ahí server-side que la clase
+    // sea de ese alumno y sea la de hoy/mañana antes de escribir. Antes
+    // "ausente" se guardaba directo desde acá sin ese mismo chequeo de día.
+    // El cliente ya no necesita ningún permiso de escritura sobre esto.
+    match /artifacts/{appId}/scheduledClasses/{classId} {
+      allow read: if isPublicAppPath(appId);
+      allow write: if isStaff();
+    }
+
+    // Igual que arriba: la única escritura viene de confirmAttendance
+    // (Admin SDK), que no pasa por estas reglas. Nada en el cliente
+    // escribe acá directo.
+    // Solo staff: el portal no lee esta colección (el presente/ausente que
+    // ve el alumno está en la propia clase, scheduledClasses).
+    match /artifacts/{appId}/attendance/{attId} {
+      allow read: if isStaff();
+      allow write: if isStaff();
+    }
+
+    match /artifacts/{appId}/publicPushTokens/{token} {
+      allow read: if isPublicAppPath(appId);
+      allow write: if isPublicAppPath(appId) && request.auth != null;
+    }
+
+    match /artifacts/{appId}/students/{studentId}/deviceTokens/{token} {
+      allow read: if false;
+      allow create: if isPublicAppPath(appId)
+                  && request.resource.id == request.resource.data.token
+                  && request.resource.data.token is string
+                  && request.resource.data.enabled is bool
+                  && request.resource.data.ua is string
+                  && request.resource.data.platform is string;
+      allow update: if isPublicAppPath(appId)
+                  && request.resource.id == resource.id
+                  && request.resource.data.keys().hasOnly(['enabled']);
+      allow delete: if false;
+    }
+
+    match /artifacts/{appId}/events/{eventId} {
+      allow read: if isPublicAppPath(appId);
+      allow write: if isStaff();
+    }
+
+    match /artifacts/{appId}/events/{eventId}/tickets/{ticketId} {
+      allow read: if isPublicAppPath(appId);
+      allow create, delete: if isStaff();
+      allow update: if isStaff();
+      allow update: if isPublicAppPath(appId) &&
+                      resource.data.status == 'active' &&
+                      request.resource.data.status == 'used' &&
+                      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'usedAt']);
+    }
+
+    match /artifacts/{appId}/publicSettings/{docId} {
+      allow read: if isPublicAppPath(appId);
+      allow write: if false;
+    }
+
+    // ===================================================================
+    // Estas colecciones dependían SOLO del catch-all genérico del final
+    // (match /artifacts/{appId}/{path=**}). Probado en vivo (contra una
+    // colección de prueba sin datos reales, así que no expuso nada): ese
+    // catch-all evalúa isInternalOnlyCollection(path), que indexa
+    // path[0] -- igual que con collectionGroup(), Firestore no puede
+    // probar que ese acceso a índice sea siempre seguro para una
+    // consulta (list/query), y rechaza TODA la consulta con
+    // permission-denied -- incluso una sin filtros. Un get() puntual a un
+    // ID conocido no tiene este problema, solo las consultas. Por eso
+    // "Mensajes", "Convocatorias" y el repertorio del propio alumno
+    // aparecían vacíos o con error para cualquier alumno, siempre, no
+    // solo a veces. Regla explícita y sin indexar el comodín = sin
+    // ambigüedad, igual que ya se hizo arriba con payments/receipts.
+    match /artifacts/{appId}/massEvents/{eventId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow write: if isStaff();
+    }
+    match /artifacts/{appId}/massEvents/{eventId}/options/{optionId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow write: if isStaff();
+    }
+    match /artifacts/{appId}/publicMessages/{msgId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow write: if isStaff();
+    }
+    match /artifacts/{appId}/studentMessages/{studentId}/messages/{msgId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow write: if isStaff();
+    }
+    match /artifacts/{appId}/students/{studentId}/repertoire/{songId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow write: if isStaff();
+    }
+    // Historial de aumentos de cuota — dato financiero/privado, nunca
+    // legible por el portal público del alumno (a diferencia del repertorio).
+    match /artifacts/{appId}/students/{studentId}/priceIncreases/{entryId} {
+      allow read, write: if isStaff();
+    }
+    match /artifacts/{appId}/blockedSlots/{slotId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow write: if isStaff();
+    }
+    // PIN de acceso a la página de escaneo standalone (no-admin). Nunca
+    // legible por clientes públicos: se verifica server-side vía la
+    // Cloud Function verifyScanPin (Admin SDK, ignora estas reglas).
+    // PIN del portal de cada alumno. Antes vivía en el doc del alumno, que
+    // es de lectura pública: cualquiera podía leerlo. Solo lo usan staff y
+    // la función loginStudent (Admin SDK).
+    match /artifacts/{appId}/studentPins/{studentId} {
+      allow read, write: if isStaff();
+    }
+
+    match /artifacts/{appId}/scanAccess/{docId} {
+      allow read, write: if isStaff();
+    }
+
+    // REGLA PARA EL CATÁLOGO PÚBLICO DE LENCERÍA
+    match /artifacts/{appId}/lenceriaStock/{productId} {
+      allow read: if isPublicAppPath(appId);
+      allow create, delete: if isStaff();
+      // El comprador público solo puede tocar stockPorTalle (reserva de 1
+      // unidad al elegir método de pago); cualquier otro cambio requiere staff.
+      allow update: if isStaff() || (
+                      isPublicAppPath(appId)
+                      && request.auth != null
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockPorTalle'])
+                    );
+    }
+
+    // Pedidos de venta de Lencería: el registro manual de Sandra (staff) y la
+    // reserva automática que hace el catálogo público al elegir pago.
+    match /artifacts/{appId}/lenceriaVentas/{ventaId} {
+      allow read: if isStaff();
+      allow create: if isStaff() || (
+                      isPublicAppPath(appId)
+                      && request.auth != null
+                      && request.resource.data.status == 'pendiente'
+                      && request.resource.data.origen == 'catalogo_publico'
+                      && request.resource.data.cantidad == 1
+                      && request.resource.data.keys().hasOnly([
+                            'itemId', 'nombre', 'color', 'talle', 'cantidad', 'metodoPago',
+                            'precioUnitario', 'totalVenta', 'buyerName', 'origen', 'status', 'fechaVenta'
+                          ])
+                    );
+      allow update, delete: if isStaff();
+    }
+
+    // Pedido de clase de prueba desde la página pública de inscripción.
+    // Leer los pedidos (nombre, WhatsApp, email) es solo para el staff; la
+    // página pública usa publicData/trialTaken (solo fecha|hora).
+    match /artifacts/{appId}/trialRequests/{reqId} {
+      allow read: if isStaff();
+      allow create: if isPublicAppPath(appId)
+                  && request.auth != null
+                  && request.resource.data.status == 'pending'
+                  && request.resource.data.keys().hasOnly([
+                        'date', 'startTime', 'duration', 'classType', 'slotId',
+                        'name', 'whatsapp', 'email', 'notes', 'status', 'createdAt'
+                      ]);
+      allow update, delete: if isStaff();
+    }
+
+    // ===================================================================
+    // -------- REGLAS PARA collectionGroup() (panel de admin) -----------
+    // ===================================================================
+    // Cloud Firestore NO usa las reglas de path fijo de arriba (ej. la de
+    // receipts/voiceNotes más arriba) para autorizar una consulta
+    // collectionGroup() -- esas solo sirven para un get() puntual o una
+    // collection() con padre ya conocido. Para que una consulta
+    // collectionGroup() (que junta la misma subcolección de TODOS los
+    // alumnos a la vez) sea válida, Firestore exige una regla con el
+    // comodín recursivo {path=**} escrito ANTES del nombre de colección.
+    // Sin esto: la tarjeta "comprobante pendiente" del roster, el Panel
+    // de hoy, el Centro de Comprobantes, el panel de notas de voz
+    // pendientes y la Copia de seguridad (exportar/restaurar) fallaban
+    // con permission-denied, aunque para el alumno individual (que lee
+    // por path fijo) andaba perfecto.
+    // OJO: NO indexar el {path=**} capturado (ej. path[1]) en la condición
+    // de estas reglas -- probado empíricamente que Firestore no puede
+    // demostrar que ese acceso a índice sea siempre seguro para una
+    // consulta collectionGroup() y rechaza toda la consulta con
+    // permission-denied, aunque la condición en sí sería válida para un
+    // get() puntual. isStaff() no toca path, así que no tiene ese problema.
+    // Ningún llamador real de estas 4 consultas es público (todas viven en
+    // el panel de admin), así que alcanza con isStaff().
+    match /{path=**}/receipts/{docId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/voiceNotes/{noteId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/tickets/{ticketId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/repertoire/{songId} {
+      allow read: if isStaff();
+    }
+    // Agregadas junto con messages/practiceSessions/deviceTokens al backup
+    // (ver AdminModals.jsx, BACKUP_SUBCOLLECTIONS) -- mismo motivo que las
+    // 4 de arriba: sin esta regla, el botón "Exportar" se queda esperando
+    // para siempre en el collectionGroup de la primera de estas que
+    // encuentre, porque la consulta rechaza con permission-denied.
+    match /{path=**}/messages/{msgId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/practiceSessions/{sessionId} {
+      allow read: if isStaff();
+    }
+    // Lecturas en bloque (collectionGroup) que usa el Backup del panel.
+    match /{path=**}/payments/{docId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/priceIncreases/{docId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/options/{docId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/attendees/{docId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/movimientos/{docId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/entries/{docId} {
+      allow read: if isStaff();
+    }
+    match /{path=**}/deviceTokens/{tokenId} {
+      allow read: if isStaff();
+    }
+
+    // --- REGLAS PRIVADAS (solo para staff) ---
+
+    // Servicios fijos (luz, gas, teléfono, etc.) — plantilla recurrente +
+    // config del día de aviso + registro anti-spam de notificaciones. El
+    // pago en sí se guarda como un egreso normal (expenses), estas 3 solo
+    // existen para el panel de admin.
+    match /artifacts/{appId}/fixedPayments/{docId} {
+      allow read, write: if isStaff();
+    }
+    match /artifacts/{appId}/fixedPaymentSettings/{docId} {
+      allow read, write: if isStaff();
+    }
+    match /artifacts/{appId}/fixedPaymentReminderLog/{docId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /apps/{appId}/students/{studentId} {
+      allow read: if isStaff();
+      allow update: if isStaff();
+    }
+
+    match /artifacts/{appId}/fcmTokens/{token} {
+      allow create, update: if request.auth != null;
+      allow read, delete: if false;
+    }
+
+    // REGLAS PARA EVENTOS MASIVOS (confirmación)
+    match /artifacts/{appId}/massEvents/{eventId}/attendees/{studentId} {
+      allow read: if isPublicAppPath(appId);
+      allow create: if isPublicAppPath(appId)
+                    && request.auth != null
+                    && request.resource.data.studentId == studentId
+                    && request.resource.data.keys().hasOnly(['confirmed', 'confirmedAt', 'selectedOptionId']);
+      allow update: if isPublicAppPath(appId)
+                    && request.auth != null
+                    && request.resource.data.studentId == studentId
+                    && resource.data.studentId == studentId
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmed', 'confirmedAt', 'selectedOptionId']);
+      allow delete: if false;
+    }
+
+    // VIDEOS Y FOTOS DE LA MUESTRA (MuestraMedia.jsx). Nada que ver con
+    // las entradas: colecciones aparte. El alumno solo puede marcar que lo
+    // vio / lo descargó; todo lo demás lo escribe el staff.
+    match /artifacts/{appId}/studentMedia/{studentId}/items/{eventId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow create, delete: if isStaff();
+      allow update: if isStaff() ||
+                    (isPublicAppPath(appId) && request.auth != null &&
+                     request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['viewedAt', 'lastViewedAt', 'views', 'downloadedAt']));
+    }
+    // INSCRIPCIÓN AL CICLO SIGUIENTE (Inscripcion.jsx). La config la maneja
+    // el staff. El alumno solo puede cargar su propia respuesta, y recién
+    // desde la fecha de apertura para alumnos; el pago, el horario asignado
+    // y "liberado" los escribe solo el staff.
+    // Abierta para este alumno: pasó la fecha de apertura (y no está en modo
+    // prueba, o es alumno de prueba), o es alumno de prueba con "abrir ya".
+    function enrollmentOpenFor(appId, cycle, sid) {
+      let c = get(/databases/$(database)/documents/artifacts/$(appId)/enrollments/$(cycle)).data;
+      let tester = sid in c.get('testStudentIds', []);
+      return (c.get('testOnly', false) != true || tester)
+             && (request.time >= c.studentsOpenAt || (tester && c.get('testOpenNow', false) == true));
+    }
+    match /artifacts/{appId}/enrollments/{cycle} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow write: if isStaff();
+    }
+    // Anotados del formulario público: los escribe solo la función
+    // submitPublicSignup (Admin SDK); el staff los lee y los actualiza.
+    match /artifacts/{appId}/enrollments/{cycle}/public/{id} {
+      allow read, update, delete: if isStaff();
+      allow create: if false;
+    }
+    match /artifacts/{appId}/enrollments/{cycle}/students/{sid} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow create: if isStaff() ||
+        (isPublicAppPath(appId) && request.auth != null
+         && request.resource.data.studentId == sid
+         && request.resource.data.choice in ['keep', 'change', 'leave']
+         && enrollmentOpenFor(appId, cycle, sid)
+         && request.resource.data.keys().hasOnly(['studentId', 'studentName', 'cycle', 'choice', 'comment', 'currentSchedule', 'respondedAt', 'updatedAt', 'receiptSentAt']));
+      allow update: if isStaff() ||
+        (isPublicAppPath(appId) && request.auth != null
+         && resource.data.studentId == sid
+         && request.resource.data.studentId == sid
+         && request.resource.data.choice in ['keep', 'change', 'leave']
+         && resource.data.get('matriculaPaid', false) != true
+         && enrollmentOpenFor(appId, cycle, sid)
+         && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['studentName', 'cycle', 'choice', 'comment', 'currentSchedule', 'respondedAt', 'updatedAt', 'receiptSentAt']));
+      allow delete: if isStaff();
+    }
+
+    match /artifacts/{appId}/eventMedia/{eventId} {
+      allow read: if isPublicAppPath(appId) || isStaff();
+      allow write: if isStaff();
+    }
+
+    // ===================================================================
+    // -------------------- REGLAS GENERALES (AL FINAL) ------------------
+    // ===================================================================
+
+    match /artifacts/{appId}/{path=**} {
+      allow read: if isStaff() || (isPublicAppPath(appId) && !isInternalOnlyCollection(path));
+      allow write: if isStaff();
+    }
+  }
+}

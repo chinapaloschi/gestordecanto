@@ -27,6 +27,12 @@ service firebase.storage {
              ]);
     }
 
+    // FASE 2: el portal entra con la sesión firmada por loginStudent
+    // (uid = id del alumno). Cada alumno toca solo sus archivos.
+    function isStudent(sid) {
+      return request.auth != null && request.auth.uid == sid;
+    }
+
     // --- Reglas Específicas ---
 
     // FOTOS DE PERFIL
@@ -44,7 +50,7 @@ service firebase.storage {
     // ningún contexto, pero no verifica identidad real todavía.
     match /students/{studentId}/profilePicture.jpg {
       allow read: if true;
-      allow write: if request.auth != null
+      allow write: if (isStudent(studentId) || isStaff())
                     && request.resource.size < 5 * 1024 * 1024
                     && request.resource.contentType.matches('image/.*');
     }
@@ -54,9 +60,9 @@ service firebase.storage {
     // archivos de un alumno) queda solo para el staff, así nadie puede
     // recorrer los comprobantes de otros.
     match /artifacts/{appId}/students/{studentId}/receipts/{fileName} {
-      allow get: if request.auth != null;
+      allow get: if isStaff() || isStudent(studentId);
       allow list: if isStaff();
-      allow write: if request.auth != null
+      allow write: if (isStudent(studentId) || isStaff())
                      && isPublicAppPath(appId)
                      && request.resource.size < 15 * 1024 * 1024
                      && isAllowedReceiptType();
@@ -68,13 +74,13 @@ service firebase.storage {
     // rechaza cualquier intento de borrar (el alumno o el admin ven "Borrar"
     // funcionar en la lista, pero el archivo real queda huérfano en Storage).
     match /artifacts/{appId}/students/{studentId}/voiceNotes/{fileName} {
-      allow get: if request.auth != null;
+      allow get: if isStaff() || isStudent(studentId);
       allow list: if isStaff();
-      allow create, update: if request.auth != null
+      allow create, update: if (isStudent(studentId) || isStaff())
                      && isPublicAppPath(appId)
                      && request.resource.size < 15 * 1024 * 1024
                      && request.resource.contentType.matches('audio/.*');
-      allow delete: if request.auth != null && isPublicAppPath(appId);
+      allow delete: if (isStudent(studentId) || isStaff()) && isPublicAppPath(appId);
     }
 
     // VIDEOS Y FOTOS DE LA MUESTRA (MuestraMedia.jsx): sube solo el staff.
