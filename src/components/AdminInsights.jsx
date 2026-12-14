@@ -252,6 +252,18 @@ export const EstadisticasModal = ({ isOpen, onClose, students = [], scheduledCla
     return { months, paid: series(paid), classes: series(classesN), att, active: months.map(m => ({ ...m, v: activeSets[m.k]?.size || 0 })), altas: series(altas), heat, heatMax, typeCount, total12, avg: total12 / Math.max(1, last12.filter(m => paid[m.k]).length), activeNow, curActive, prevActive };
   }, [isOpen, students, scheduledClasses, allPayments]);
 
+  const [pdfBusy, setPdfBusy] = React.useState(false);
+  const exportPdf = async () => {
+    if (!data || pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      const [{ default: jsPDF }, { buildEstadisticasPdf }] = await Promise.all([import('jspdf'), import('../utils/estadisticasPdf.js')]);
+      buildEstadisticasPdf(jsPDF, data).save(`estadisticas-estudio-${getLocalToday()}.pdf`);
+    } catch (e) {
+      console.error(e); alert('No se pudo generar el PDF: ' + e.message);
+    } finally { setPdfBusy(false); }
+  };
+
   if (!isOpen || !data) return null;
   const hours = [12, 13, 14, 15, 16, 17, 18, 19, 20];
   const typeTotal = Object.values(data.typeCount).reduce((a, b) => a + b, 0) || 1;
@@ -260,6 +272,12 @@ export const EstadisticasModal = ({ isOpen, onClose, students = [], scheduledCla
     <Modal isOpen={isOpen} onClose={onClose} size="3xl" footer={<></>}>
       <ModalHeader icon="📊" title="Estadísticas del estudio" subtitle="Últimos 12 meses (el mes actual va más claro porque todavía no terminó)" />
       <div className="py-3 space-y-4">
+        <div className="flex justify-end">
+          <button type="button" onClick={exportPdf} disabled={pdfBusy}
+            className="px-3.5 py-2 rounded-xl bg-[#993556] hover:bg-[#72243E] text-white text-xs font-semibold disabled:opacity-50">
+            {pdfBusy ? 'Generando…' : '⬇ Exportar PDF'}
+          </button>
+        </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {[[`$ ${formatMoneyAr(data.total12)}`, 'Cobrado (11 meses cerrados)'], [`$ ${formatMoneyAr(Math.round(data.avg))}`, 'Promedio por mes'], [String(data.curActive), `Alumnos con clases este mes (${data.curActive - data.prevActive >= 0 ? '+' : ''}${data.curActive - data.prevActive})`], [String(data.activeNow), 'Alumnos activos en la lista']].map(([v, l]) => (
             <div key={l} className="rounded-2xl bg-gray-50 px-3 py-3"><p className="text-lg font-bold text-gray-900 tabular-nums leading-tight">{v}</p><p className="text-[11px] text-gray-500">{l}</p></div>
