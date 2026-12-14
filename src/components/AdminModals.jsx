@@ -7,7 +7,7 @@ import { formatDateToDDMMYYYY } from '../utils/classHelpers.js';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { updateDoc } from 'firebase/firestore';
 import { ref as stRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { storage } from '../firebaseConfig.js';
+import { storage } from '../firebaseStorage.js';
 import { resizeImageFile } from '../utils/imageResize.js';
 
 const MOTIVOS_RAPIDOS = ['Feriado', 'Viaje', 'Médico', 'Vacaciones', 'Personal', 'Otro'];

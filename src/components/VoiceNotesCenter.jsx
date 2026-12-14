@@ -1,7 +1,7 @@
 import React from 'react';
 import { collection as fsCollection, collectionGroup, doc, query, where, orderBy, onSnapshot, updateDoc, deleteDoc } from 'firebase/firestore';
 import { ref as stRef, deleteObject } from 'firebase/storage';
-import { storage } from '../firebaseConfig.js';
+import { storage } from '../firebaseStorage.js';
 import { Modal } from './Modal.jsx';
 import { getInitials } from '../utils/studentHelpers.js';
 import { useAdminPanelListener } from '../utils/adminEvents.js';

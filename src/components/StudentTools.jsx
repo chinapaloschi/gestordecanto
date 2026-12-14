@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { collection as fsCollection, addDoc, doc, updateDoc, deleteDoc, serverTimestamp, query, where, getDocs, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { ref as stRef, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
-import { storage } from '../firebaseConfig.js';
+import { storage } from '../firebaseStorage.js';
 import { detectPitch, freqToNoteInfo, NOTE_ES } from '../utils/pitchDetector.js';
 import { ChromaticTuner } from './PitchPanel.jsx';
 import { Toast } from './Toast.jsx';

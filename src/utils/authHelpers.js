@@ -1,6 +1,6 @@
 import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import { ref as stRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { storage } from '../firebaseConfig.js';
+import { storage } from '../firebaseStorage.js';
 import { collection as fsCollection, doc, updateDoc, serverTimestamp, getDocs, query, where, writeBatch } from 'firebase/firestore';
 import { auth } from '../firebaseConfig.js';
 

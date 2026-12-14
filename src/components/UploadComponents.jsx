@@ -2,7 +2,7 @@
 import { ref as stRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { doc, updateDoc } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { storage } from '../firebaseConfig.js';
+import { storage } from '../firebaseStorage.js';
 import { formatMoneyAr } from '../utils/money.js';
 import { waitForAuthReady } from '../utils/authHelpers.js';
 import { BANK_INFO, copyToClipboard } from './PublicPortalComponents.jsx';

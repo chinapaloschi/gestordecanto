@@ -2,7 +2,6 @@
 import { LoadingScreen } from './LoadingScreen.jsx';
 import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, getRedirectResult } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { registerNotifications } from '../notifications.js';
 import { FCM_VAPID_KEY } from '../constants.js';
 import { getFirestore, collection as fsCollection, doc, getDoc, setDoc, getDocs, writeBatch } from 'firebase/firestore';
 import { firebaseConfig } from '../firebaseConfig.js';
@@ -615,7 +614,9 @@ export function AuthGate({ children }) {
       })();
 
       // Registrar token push para notificaciones de admin (silencioso)
-      registerNotifications({
+      // Se importa recién acá: el SDK de notificaciones no hace falta para
+      // abrir la app, solo para registrar el aviso push del admin.
+      import('../notifications.js').then(({ registerNotifications }) => registerNotifications({
         app: auth.app,
         db,
         auth,
@@ -624,7 +625,7 @@ export function AuthGate({ children }) {
         vapidKey: FCM_VAPID_KEY,
         onToast: () => {},
         _adminOverridePath: `artifacts/${appId}/adminTokens`,
-      }).catch(() => {});
+      })).catch(() => {});
     });
 
     return () => unsub();

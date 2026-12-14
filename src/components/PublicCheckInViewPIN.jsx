@@ -44,7 +44,7 @@ import { EventConfirmationPopup, ConfirmedEventsSection } from './MiscComponents
 
 import { MinimalReceiptUpload, ProfilePictureUploader } from './UploadComponents.jsx';
 
-import { PublicMessages } from './PortalAlumnoComponents.jsx';
+import { PublicMessages } from './PublicMessages.jsx';
 import { MassEventsStudentSection } from './MassEvents.jsx';
 import { StudentMuestraCards } from './MuestraMedia.jsx';
 import { EnrollmentStudentCard } from './Inscripcion.jsx';
@@ -55,7 +55,8 @@ import { useMemo } from 'react';
 
 import { toLocalYYYYMMDD } from '../utils/dateHelpers.js';
 import { app as firebaseApp } from '../firebaseConfig.js';
-import { registerNotifications } from '../notifications.js';
+// Se carga recién cuando hace falta (el SDK de notificaciones pesa ~45 KB).
+const registerNotifications = (...args) => import('../notifications.js').then(m => m.registerNotifications(...args));
 import { FCM_VAPID_KEY } from '../constants.js';
 
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';

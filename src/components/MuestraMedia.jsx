@@ -9,7 +9,7 @@ import React from 'react';
 import { collection as fsCollection, doc, getDoc, onSnapshot, setDoc, updateDoc, serverTimestamp, arrayUnion, arrayRemove, deleteField, increment } from 'firebase/firestore';
 import { ref as stRef, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { storage } from '../firebaseConfig.js';
+import { storage } from '../firebaseStorage.js';
 import { Modal, ModalHeader } from './Modal.jsx';
 import { appConfirm } from '../utils/dialogs.js';
 import { getLocalToday } from '../utils/dateHelpers.js';

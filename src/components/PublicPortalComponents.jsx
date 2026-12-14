@@ -2,7 +2,7 @@
 import { collection as fsCollection, doc, getDoc, getDocs, updateDoc, addDoc as fsAddDoc, query, where, orderBy, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { ref as stRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { storage } from '../firebaseConfig.js';
+import { storage } from '../firebaseStorage.js';
 import { Modal, ModalHeader } from './Modal.jsx';
 import { MoneyInput } from './MoneyInput.jsx';
 import { formatMoneyAr, parseMoneyAr } from '../utils/money.js';
@@ -14,7 +14,8 @@ import { SocialMediaLinks } from './SocialMediaLinks.jsx';
 import { GracePeriodNotice, NextMonthInfoBox } from './PublicPortalWidgets.jsx';
 import { IconClock, IconCalendar, IconTicket, IconDownload, IconShare } from './Icons.jsx';
 import { ROUTES } from '../constants.js';
-import { dataUrlToFile, generateQrWithLogo, generateComposedTicketImage } from '../utils/ticketQr.js';
+// El generador de QR se carga recién al mostrar una entrada.
+const loadQr = () => import('../utils/ticketQr.js');
 import { exportPaymentPDF, sharePayment } from '../utils/paymentPDF.js';
 import { getLocalToday } from '../utils/dateHelpers.js';
 import { surchargePct } from '../utils/businessRules.js';
@@ -163,7 +164,7 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
   const generateOneQr = React.useCallback(async (ticketId, eventId) => {
     try {
       const url = `${location.origin}/${ROUTES.TICKET}?e=${encodeURIComponent(eventId||'')}&t=${encodeURIComponent(ticketId)}&a=${encodeURIComponent(appId)}`;
-      const dataUrl = await generateQrWithLogo(url, '/logo.png', 600); // más resolución: se ve nítido aunque se muestre grande
+      const dataUrl = await (await loadQr()).generateQrWithLogo(url, '/logo.png', 600); // más resolución: se ve nítido aunque se muestre grande
       setQrCache(prev => ({ ...prev, [ticketId]: dataUrl }));
       setQrErrors(prev => { const next = { ...prev }; delete next[ticketId]; return next; });
     } catch (e) {
@@ -192,13 +193,13 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
         ticketId: ticket.id
       };
 
-      const composedImageDataUrl = await generateComposedTicketImage(qrUrl, eventInfo, '/logo.png');
+      const composedImageDataUrl = await (await loadQr()).generateComposedTicketImage(qrUrl, eventInfo, '/logo.png');
       if (!composedImageDataUrl) throw new Error("No se pudo generar la imagen de la entrada.");
 
       const fileName = `Entrada_${(ticket.eventTitle || 'evento').replace(/\s/g, '_')}_${(participantName || 'participante').replace(/\s/g, '_')}.png`;
 
       if (action === 'share') {
-        const imageFile = await dataUrlToFile(composedImageDataUrl, fileName);
+        const imageFile = await (await loadQr()).dataUrlToFile(composedImageDataUrl, fileName);
         if (imageFile && navigator.share) {
           await navigator.share({
             title: `Entrada para ${ticket.eventTitle}`,

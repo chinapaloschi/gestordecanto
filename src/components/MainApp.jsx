@@ -6,7 +6,8 @@ import { ref as stRef, getDownloadURL, listAll, getMetadata, deleteObject } from
 
 import { GoogleAuthProvider, onAuthStateChanged, signInWithCustomToken, signInWithPopup, signInWithRedirect, signOut } from 'firebase/auth';
 
-import { db, auth, storage, firebaseConfig } from '../firebaseConfig.js';
+import { db, auth, firebaseConfig } from '../firebaseConfig.js';
+import { storage } from '../firebaseStorage.js';
 
 import { waitForAuthReady, updateReceiptStatus, markStudentReceiptsAsSeen } from '../utils/authHelpers.js';
 

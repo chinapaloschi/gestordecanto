@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { collection as fsCollection, query, orderBy, limit, onSnapshot, getDocs, doc, updateDoc, deleteDoc, getDoc, setDoc, serverTimestamp, addDoc as fsAddDoc } from 'firebase/firestore';
 import { ref as stRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { storage, auth } from '../firebaseConfig.js';
+import { auth } from '../firebaseConfig.js';
+import { storage } from '../firebaseStorage.js';
 import { Modal } from './Modal.jsx';
 import { ModalHeader } from './Modal.jsx';
 import { MoneyInput } from './MoneyInput.jsx';
