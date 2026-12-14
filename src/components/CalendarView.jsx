@@ -14,7 +14,15 @@ import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { appAlert, appConfirm } from '../utils/dialogs.js';
 export const CalendarView = ({ db, userId, appId, scheduledClasses, students, showMessage, onEditClass, onGoToMarkPayment, onCloseAttendanceModalFromApp, blockedSlots }) => {
     const [viewMode, setViewMode] = useState('weekly');
-    const [currentDate, setCurrentDate] = useState(new Date());
+    // "Hoy" en sábado/domingo (con el sábado oculto) salta a la semana que
+    // viene: la que terminó ya no sirve para organizar.
+    const calendarToday = (withSat = false) => {
+        const d = new Date(); const w = d.getDay();
+        if (w === 0) d.setDate(d.getDate() + 1);
+        else if (w === 6 && !withSat) d.setDate(d.getDate() + 2);
+        return d;
+    };
+    const [currentDate, setCurrentDate] = useState(() => calendarToday(false));
     const [showReminderModal, setShowReminderModal] = useState(false);
     const [sendingReminder, setSendingReminder] = useState(false);
     const [reminderSent, setReminderSent] = useState(false);
@@ -1014,7 +1022,7 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
                         </button>
                     )}
                     <button
-                        onClick={() => setCurrentDate(new Date())}
+                        onClick={() => setCurrentDate(calendarToday(showWeekend))}
                         className="px-3 py-1.5 rounded-full bg-rose-600 text-white text-xs font-bold shadow-sm active:scale-95 transition"
                     >
                         Hoy
@@ -1026,7 +1034,7 @@ export const CalendarView = ({ db, userId, appId, scheduledClasses, students, sh
             <div className="hidden sm:flex sm:justify-between sm:items-center gap-2 mb-4">
                 <h2 className="font-display font-semibold text-ink text-xl">Calendario de clases</h2>
                 <div className="flex flex-wrap gap-2">
-                    <button onClick={() => setCurrentDate(new Date())}
+                    <button onClick={() => setCurrentDate(calendarToday(showWeekend))}
                         className="px-3 py-1.5 rounded-lg border bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 text-sm font-semibold">
                         Hoy
                     </button>

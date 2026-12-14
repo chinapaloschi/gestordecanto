@@ -45,6 +45,7 @@ import { SettingsModal } from './SettingsModal.jsx';
 import { RescheduleModal } from './RescheduleModal.jsx';
 import { PaymentsDiagnosticModal } from './PaymentsDiagnosticModal.jsx';
 import { DataCleanupModal } from './DataCleanup.jsx';
+import { HorariosMapModal, EstadisticasModal } from './AdminInsights.jsx';
 import { openAdminPanel } from '../utils/adminEvents.js';
 
 import { EventModal } from './EventModal.jsx';
@@ -409,6 +410,8 @@ const [showLenceriaModal, setShowLenceriaModal] = useState(false);
 const [showMassEventsModal, setShowMassEventsModal] = useState(false);
 const [showEnrollmentModal, setShowEnrollmentModal] = useState(false);
 const [showDataCleanup, setShowDataCleanup] = useState(false);
+const [showHorariosMap, setShowHorariosMap] = useState(false);
+const [showEstadisticas, setShowEstadisticas] = useState(false);
 const [showAvailableSlotsModal, setShowAvailableSlotsModal] = useState(false);
 const [showTrialRequestsModal, setShowTrialRequestsModal] = useState(false);
 const [showExercisePacksModal, setShowExercisePacksModal] = useState(false);
@@ -659,6 +662,7 @@ const closeAddStudentForm = useCallback(() => {
         ] },
         { title: 'Finanzas', items: [
             { label: 'Finanzas', action: () => setShowFinancialManagementModal(true), inMobileBar: true, icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M4 4a2 2 0 00-2 2v4a2 2 0 002 2V6h10a2 2 0 00-2-2H4zm2 6a2 2 0 012-2h8a2 2 0 012 2v4a2 2 0 01-2 2H8a2 2 0 01-2-2v-4zm6 4a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd"/></svg> },
+            { label: 'Estadísticas', action: () => setShowEstadisticas(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 20V10m6 10V4m6 16v-7m4 7H3"/></svg> },
             { label: 'Recibos', action: () => openAdminPanel('receipts'), icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M6 2a2 2 0 00-2 2v16l4-2 4 2 4-2 4 2V4a2 2 0 00-2-2H6zm2 5h8v2H8V7zm0 4h8v2H8v-2z"/></svg> },
             { label: 'Mensajes', action: () => openAdminPanel('messages'), icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M2 6a2 2 0 012-2h16a2 2 0 012 2v12l-4-4H4a2 2 0 01-2-2V6z"/></svg> },
             { label: 'Grabaciones', action: () => openAdminPanel('voiceNotes'), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg> },
@@ -668,6 +672,7 @@ const closeAddStudentForm = useCallback(() => {
             { label: 'Eventos masivos', action: () => setShowMassEventsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg> },
             { label: 'Bloquear días', action: () => setShowBlockDaysModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M13.477 14.89A6 6 0 015.11 6.524l8.367 8.368zm1.414-1.414L6.524 5.11a6 6 0 018.367 8.367zM18 10a8 8 0 11-16 0 8 8 0 0116 0z" clipRule="evenodd"/></svg> },
             { label: 'Disponibilidad', action: () => setShowAvailableSlotsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> },
+            { label: 'Mapa de horarios', action: () => setShowHorariosMap(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 5h16v14H4zM4 10h16M9 5v14M14 5v14"/></svg> },
             { label: 'Inscripción ' + (new Date().getFullYear() + 1), action: () => setShowEnrollmentModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg> },
             { label: 'Pre-inscriptos', action: () => setShowTrialRequestsModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg> },
             { label: 'Ver como alumno', action: () => setShowStudentPreviewModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg> },
@@ -1229,7 +1234,9 @@ const studentsWithStats = React.useMemo(() => {
         );
         const totalPaidClassesThisMonth = paidClassesThisMonthDetails.length;
 
-        const hasVisibleTickets = (events || []).some(event => {
+        // Solo muestras de hoy en adelante: pasada la muestra, la columna
+        // "Tickets" de la lista deja de mostrarse.
+        const hasVisibleTickets = (events || []).filter(event => (event.date || '') >= getLocalToday()).some(event => {
             const participant = (event.participants || []).find(p => (p.id || p.studentId) === student.id);
             return participant && participant.ticketsVisible === true;
         });
@@ -2294,6 +2301,8 @@ size="full"
 {showExercisePacksModal && (
   <ExercisePacksManager db={db} appId={appId} onClose={() => setShowExercisePacksModal(false)} />
 )}
+{showHorariosMap && <HorariosMapModal isOpen={showHorariosMap} onClose={() => setShowHorariosMap(false)} db={db} appId={appId} students={students} scheduledClasses={scheduledClasses} />}
+{showEstadisticas && <EstadisticasModal isOpen={showEstadisticas} onClose={() => setShowEstadisticas(false)} students={students} scheduledClasses={scheduledClasses} allPayments={allPayments} />}
 <Modal isOpen={showDataCleanup} onClose={() => setShowDataCleanup(false)} size="lg">{showDataCleanup && <DataCleanupModal db={db} appId={appId} students={students} allPayments={allPayments} scheduledClasses={scheduledClasses} showMessage={showMessage} />}</Modal>
 <Modal isOpen={showPaymentsDiagnostic} onClose={() => setShowPaymentsDiagnostic(false)} size="md">{showPaymentsDiagnostic && <PaymentsDiagnosticModal db={db} appId={appId} />}</Modal>
 <SettingsModal isOpen={showSettingsModal} onClose={() => setShowSettingsModal(false)} db={db} appId={appId} showMessage={showMessage} />

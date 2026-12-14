@@ -234,7 +234,7 @@ const StudentCardImpl = ({
 
         {/* ── Stats ── */}
         {!student.isArchived && (
-          <div className="mx-3 mb-3 grid grid-cols-3 gap-1 rounded-xl bg-paper-2 p-2">
+          <div className={`mx-3 mb-3 grid ${(flexCredit || student.hasVisibleTickets) ? 'grid-cols-3' : 'grid-cols-2'} gap-1 rounded-xl bg-paper-2 p-2`}>
             <button
               onClick={() => setShowClassesModal(true)}
               disabled={!student.totalPaidUnconsumedClasses}
@@ -251,14 +251,14 @@ const StudentCardImpl = ({
                 {student.totalPaidClassesThisMonth || 0}
               </div>
             </div>
-            <div className="text-center">
+            {(flexCredit || student.hasVisibleTickets) && <div className="text-center">
               <div className="text-[8px] text-ink-faint font-bold uppercase tracking-wide">
                 {flexCredit ? 'Flex' : 'Tickets'}
               </div>
               <div className={`font-ticket tabular-nums text-base font-semibold leading-tight ${flexCredit ? 'text-violet-600' : 'text-ink-faint/60'}`}>
                 {flexCredit ? `${flexCredit.remaining}` : (student.hasVisibleTickets ? '🎫' : '—')}
               </div>
-            </div>
+            </div>}
           </div>
         )}
 
