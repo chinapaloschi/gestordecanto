@@ -1,4 +1,5 @@
 ﻿import React, { useState, useMemo } from 'react';
+import { exportFinanceListPDF, exportResumenMensualPDF } from './PortalAlumnoComponents.jsx';
 import { Modal, ModalHeader } from './Modal.jsx';
 import { AddExtraIncomeForm, ManageExpenseCategoriesModal, AddExpenseForm } from './FinancialForms.jsx';
 import { FixedPaymentsPanel } from './FixedPaymentsPanel.jsx';

@@ -145,10 +145,5 @@ export function PublicMessages({ db, appId, student }) {
 
 // Función (no constante) para que el recordatorio de pago use el día y el
 // porcentaje de recargo vigentes en la configuración.
-const getMsgTemplates = () => [
-  { icon:'📅', label:'Clase suspendida',    text:'Hola! La clase de esta semana está suspendida. Te aviso cuando se reprograme. ¡Saludos!' },
-  { icon:'💳', label:'Recordatorio de pago', text:`Hola! Te recuerdo que tenés tu cuota pendiente. Podés abonarla desde el portal del estudio.\n\n⚠️ Importante: a partir del día ${surchargeDay()} de cada mes se aplica un recargo del ${surchargePct()}% sobre el monto. ¡Abonando antes lo evitás!\n\n¡Gracias y saludos!` },
-  { icon:'🕐', label:'Cambio de horario',    text:'Hola! Hubo un cambio en el horario de tu clase. Me comunico pronto para coordinar. ¡Saludos!' },
-  { icon:'🎉', label:'Aviso de muestra',     text:'Hola! Se acerca la muestra del estudio. Pronto te paso los detalles. ¡No te la pierdas!' },
-];
+
 

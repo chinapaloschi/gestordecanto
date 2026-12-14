@@ -378,6 +378,9 @@ const { amountsHidden, toggleAmountsHidden } = useAmountsHidden();
     const [debtorsFilterTrigger, setDebtorsFilterTrigger] = useState(0);
 
     const [showAttendanceModal, setShowAttendanceModal] = useState(false);
+    // Clase (o grupo) abierta desde el Panel de hoy para tomar asistencia.
+    // Antes este estado no existía y tocar una clase grupal ahí rompía el admin.
+    const [selectedClassForAttendance, setSelectedClassForAttendance] = useState(null);
 
     const [showBlockDaysModal, setShowBlockDaysModal] = useState(false);
     const [showStudentPreviewModal, setShowStudentPreviewModal] = useState(false);
@@ -2303,6 +2306,11 @@ size="full"
 )}
 {showExercisePacksModal && (
   <ExercisePacksManager db={db} appId={appId} onClose={() => setShowExercisePacksModal(false)} />
+)}
+{showAttendanceModal && selectedClassForAttendance && (
+  <Modal size="sm" isOpen onClose={() => { setShowAttendanceModal(false); setSelectedClassForAttendance(null); }}>
+    <AttendanceModal classData={selectedClassForAttendance} db={db} userId={userId} appId={appId} showMessage={showMessage} onEditClass={handleEditClass} onClose={() => { setShowAttendanceModal(false); setSelectedClassForAttendance(null); }} onStudentRemovedFromClass={() => {}} students={students} onGoToMarkPayment={handleGoToMarkPaymentFromClassAdd} onCloseAttendanceModalFromApp={() => setShowAttendanceModal(false)} />
+  </Modal>
 )}
 {showExAlumnos && <ExAlumnosModal isOpen={showExAlumnos} onClose={() => setShowExAlumnos(false)} db={db} appId={appId} students={students} scheduledClasses={scheduledClasses} allPayments={allPayments} />}
 {showHorariosMap && <HorariosMapModal isOpen={showHorariosMap} onClose={() => setShowHorariosMap(false)} db={db} appId={appId} students={students} scheduledClasses={scheduledClasses} />}

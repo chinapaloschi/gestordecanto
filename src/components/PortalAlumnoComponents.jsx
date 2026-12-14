@@ -31,6 +31,16 @@ import { VoiceNotesCenter } from './VoiceNotesCenter.jsx';
 import { ALLOWED_EMAILS } from './AuthComponents.jsx';
 import { ChromaticTuner } from './PitchPanel.jsx';
 import { surchargePct, surchargeDay } from '../utils/businessRules.js';
+import { hardDeleteScheduledClass, hardDeleteUnpaidMonthlyPackage } from '../utils/classActions.js';
+
+// Plantillas rápidas del redactor de mensajes del admin. Función (no
+// constante) para que el recordatorio use el recargo vigente.
+const getMsgTemplates = () => [
+  { icon:'📅', label:'Clase suspendida',    text:'Hola! La clase de esta semana está suspendida. Te aviso cuando se reprograme. ¡Saludos!' },
+  { icon:'💳', label:'Recordatorio de pago', text:`Hola! Te recuerdo que tenés tu cuota pendiente. Podés abonarla desde el portal del estudio.\n\n⚠️ Importante: a partir del día ${surchargeDay()} de cada mes se aplica un recargo del ${surchargePct()}% sobre el monto. ¡Abonando antes lo evitás!\n\n¡Gracias y saludos!` },
+  { icon:'🕐', label:'Cambio de horario',    text:'Hola! Hubo un cambio en el horario de tu clase. Me comunico pronto para coordinar. ¡Saludos!' },
+  { icon:'🎉', label:'Aviso de muestra',     text:'Hola! Se acerca la muestra del estudio. Pronto te paso los detalles. ¡No te la pierdas!' },
+];
 import { useAdminPanelListener } from '../utils/adminEvents.js';
 import { appAlert, appConfirm } from '../utils/dialogs.js';
 
@@ -608,7 +618,7 @@ const __fmtDDMMYYYY = (d) => {
 const __f2 = (n) => Number(n ?? 0).toFixed(2);
 
 // Exporta un listado agrupado con subtotales y TOTAL final
-async function exportFinanceListPDF(rows, {
+export async function exportFinanceListPDF(rows, {
   title = "Reporte",
   monthLabel = "",
   groupField = "alumno",
@@ -665,7 +675,7 @@ async function exportFinanceListPDF(rows, {
 }
 
 // Resumen (Ingresos + Egresos + Balance)
-async function exportResumenMensualPDF({
+export async function exportResumenMensualPDF({
   ingresos = [],
   egresos = [],
   monthLabel = "",
