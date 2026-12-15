@@ -425,7 +425,7 @@ function TodayClasses({ classes, students, db, appId, onOpenAttendance }) {
 function MonthMoneyCard({ metrics, mesNombre, mesSiguiente, onOpenStudent, onMarkPayment }) {
   const [showOverdue, setShowOverdue] = useState(false);
   const { amountsHidden } = useAmountsHidden();
-  const money = (v) => amountsHidden ? '••••••' : formatMoneyAr(v);
+  const money = (v) => amountsHidden ? '$ ••••••' : `$ ${formatMoneyAr(v)}`;
   const total = metrics.totalIfAllPaid || 0;
   const paidPct = total > 0 ? Math.min(100, Math.round(metrics.revenue / total * 100)) : 0;
   const now = new Date();
@@ -707,12 +707,23 @@ export function TodayDashboard({
           )}
 
           {/* Resumen del mes */}
+          {/* Mientras llegan los datos se mostraba "0 facturado · 0 alumnos"
+              (parecía que se había borrado todo). Ahora dice que está cargando. */}
+          {(studentsWithStats || []).length === 0 ? (
+            <div className="bg-white border border-gray-100 rounded-2xl p-4 animate-pulse">
+              <p className="text-sm text-gray-500">Cargando los datos del estudio…</p>
+              <div className="h-8 w-40 bg-gray-100 rounded-lg mt-2" />
+              <div className="h-3 bg-gray-100 rounded-full mt-3" />
+              <div className="grid grid-cols-3 gap-2 mt-3">{[0, 1, 2].map(i => <div key={i} className="h-14 bg-gray-50 rounded-xl" />)}</div>
+            </div>
+          ) : (<>
           <MonthMoneyCard metrics={metrics} mesNombre={mesNombre} mesSiguiente={mesSiguiente} onOpenStudent={onOpenStudent} onMarkPayment={onMarkPayment} />
           <div className="grid grid-cols-3 gap-2">
             <SmallStat label="Alumnos activos" value={metrics.active} />
             <SmallStat label="Asistencia" value={`${metrics.rate}%`} />
             <SmallStat label="Clases semana" value={metrics.weekClasses} />
           </div>
+          </>)}
 
           {/* Clases de hoy */}
           <div>

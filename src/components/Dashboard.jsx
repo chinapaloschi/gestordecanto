@@ -1,4 +1,5 @@
 ﻿import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useAmountsHidden } from '../context/PrivacyContext.jsx';
 import { collection as fsCollection, doc, getDocs, updateDoc, addDoc as fsAddDoc, deleteDoc, query, where, orderBy, onSnapshot, writeBatch, getDoc, serverTimestamp } from 'firebase/firestore';
 import { Modal, ModalHeader } from './Modal.jsx';
 import { MoneyInput } from './MoneyInput.jsx';
@@ -43,6 +44,7 @@ export const Dashboard = ({
     const [filterDate, setFilterDate] = useState("");
     const [showDebtorsOnly, setShowDebtorsOnly] = useState(false);
     const [showPaidOnly, setShowPaidOnly] = useState(false);
+    const [showReceiptsOnly, setShowReceiptsOnly] = useState(false);
 
     // Disparado desde "Pendientes" en TodayDashboard (tocar "N alumnos con
     // deuda este mes") — activa el mismo filtro que el botón "Con saldo
@@ -134,13 +136,14 @@ const classesOnSelectedDate = React.useMemo(() => {
                 if (showPaidOnly) return balance <= 0;
                 return true;
             })
+            .filter(student => !showReceiptsOnly || studentsWithNewReceipts.has(student.id))
             .filter(student => student.name && student.name.toLowerCase().includes(searchTerm.toLowerCase()))
             .sort((a, b) => {
                 if (sortBy === 'debt') return (b.pendingBalance || 0) - (a.pendingBalance || 0);
                 if (sortBy === 'restantes') return (b.totalPaidUnconsumedClasses || 0) - (a.totalPaidUnconsumedClasses || 0);
                 return (a.name || "").localeCompare(b.name || "", 'es', { sensitivity: 'base' });
             });
-    }, [studentsWithStats, searchTerm, studentFilter, showDebtorsOnly, showPaidOnly, sortBy]);
+    }, [studentsWithStats, searchTerm, studentFilter, showDebtorsOnly, showPaidOnly, showReceiptsOnly, studentsWithNewReceipts, sortBy]);
 
     const activeCount = studentsWithStats.filter(s => !s.isArchived).length;
     const archivedCount = studentsWithStats.length - activeCount;
@@ -397,6 +400,12 @@ const classesOnSelectedDate = React.useMemo(() => {
                             )}
                         </button>
 
+                        {studentsWithNewReceipts.size > 0 && (
+                            <button onClick={() => { setShowReceiptsOnly(v => !v); setShowDebtorsOnly(false); setShowPaidOnly(false); }}
+                                className={`inline-flex items-center px-2 py-0.5 sm:px-4 sm:py-1.5 rounded-full text-xs sm:text-sm font-semibold border whitespace-nowrap transition-all ${showReceiptsOnly ? 'bg-sky-600 text-white border-sky-700' : 'bg-sky-50 text-sky-800 border-sky-200'}`}>
+                                Comprobante para revisar: {studentsWithNewReceipts.size}{showReceiptsOnly && <span className="ml-2 bg-white text-sky-600 rounded-full px-1.5 text-[10px]">✕</span>}
+                            </button>
+                        )}
                         <button
                             onClick={() => {
                                 const total = studentsWithStats
@@ -416,7 +425,12 @@ const classesOnSelectedDate = React.useMemo(() => {
                         No se encontraron alumnos en esta vista.
                     </p>
                 ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+                    <>
+                    {/* Celular: lista compacta (entran ~10 por pantalla en vez de 4) */}
+                    <div className="sm:hidden rounded-2xl border border-line bg-white divide-y divide-line/60 overflow-hidden">
+                        {filteredStudents.map((student) => <StudentRow key={student.id} student={student} hasNewReceipt={studentsWithNewReceipts.has(student.id)} onOpen={() => onOpenStudentDetailsModal(student)} onRestore={onRestoreStudent} />)}
+                    </div>
+                    <div className="hidden sm:grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
                         {filteredStudents.map((student) => (
                             <StudentCard
                                 key={student.id}
@@ -430,8 +444,42 @@ const classesOnSelectedDate = React.useMemo(() => {
                             />
                         ))}
                     </div>
+                    </>
                 )}
             </div>
         </div>
     );
 };
+
+// Fila compacta de alumno para el celular.
+const DAY_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+function StudentRow({ student, hasNewReceipt, onOpen, onRestore }) {
+    const today = getLocalToday();
+    const next = (student.scheduledClassesDetailed || [])
+        .filter(c => c.classDate >= today && c.status !== 'cancelled')
+        .sort((a, b) => (a.classDate + (a.startTime || '')).localeCompare(b.classDate + (b.startTime || '')))[0];
+    const nextLabel = next ? `${next.classDate === today ? 'hoy' : DAY_SHORT[new Date(`${next.classDate}T12:00:00`).getDay()] + ' ' + Number(next.classDate.slice(8))} ${next.startTime || ''}` : 'sin clases agendadas';
+    const { amountsHidden } = useAmountsHidden();
+    const debt = student.pendingBalanceWithSurcharge || student.pendingBalance || 0;
+    const initials = (student.name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    let chip;
+    if (student.isArchived) chip = <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 rounded-full px-2 py-0.5">Archivado</span>;
+    else if (hasNewReceipt) chip = <span className="text-[10px] font-semibold text-sky-800 bg-sky-50 rounded-full px-2 py-0.5">Comprobante</span>;
+    else if (debt > 0) chip = <span className="text-[10px] font-semibold text-rose-700 bg-rose-50 rounded-full px-2 py-0.5">Debe {amountsHidden ? '$ •••' : `$ ${formatMoneyAr(debt)}`}</span>;
+    else chip = <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5">Al día</span>;
+    return (
+        <div className="flex items-center gap-3 px-3 py-2.5 active:bg-gray-50" onClick={onOpen} role="button">
+            {student.photoURL
+                ? <img src={student.photoURL} alt="" loading="lazy" className="w-10 h-10 rounded-full object-cover shrink-0" />
+                : <div className="w-10 h-10 rounded-full bg-rose-50 text-[#993556] font-bold text-sm flex items-center justify-center shrink-0">{initials}</div>}
+            <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-gray-900 truncate">{student.name}</p>
+                <p className="text-[11px] text-gray-500 truncate">Próxima: {nextLabel}</p>
+            </div>
+            {student.isArchived && onRestore
+                ? <button type="button" onClick={(e) => { e.stopPropagation(); onRestore(student.id); }} className="text-[11px] font-semibold text-emerald-700 border border-emerald-200 rounded-lg px-2 py-1">Restaurar</button>
+                : chip}
+            <span className="text-gray-300">›</span>
+        </div>
+    );
+}
