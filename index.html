@@ -53,10 +53,32 @@
 
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" integrity="sha384-hStSInNIZ8ljtOVrmrgf7zdHMapaLBWoSnPTtF0nzsybp4+LuhDz6sHuEVpWIX8o" crossorigin="anonymous"></script>
     
+    <!-- Pantalla de carga con el logo SP. Se ve apenas abre la página (antes
+         de que baje la app) y la reutiliza LoadingScreen.jsx con las mismas clases. -->
+    <link rel="preload" as="image" href="/logo-sp-blanco.png" />
+    <style>
+      .sp-splash{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:radial-gradient(ellipse at top,#fbe7ee 10%,#fff 60%);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+      .sp-stage{position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center}
+      .sp-ring{position:absolute;inset:10px;border-radius:34px;border:2px solid #993556;opacity:0;animation:sp-ring 2.4s cubic-bezier(.2,.6,.3,1) infinite}
+      .sp-ring:nth-child(2){animation-delay:.8s}.sp-ring:nth-child(3){animation-delay:1.6s}
+      .sp-plate{position:relative;width:112px;height:112px;border-radius:30px;overflow:hidden;background:linear-gradient(145deg,#b23f65 0%,#993556 45%,#72243E 100%);box-shadow:0 14px 30px -10px rgba(114,36,62,.55);display:flex;align-items:center;justify-content:center;animation:sp-breathe 2.4s ease-in-out infinite}
+      .sp-plate::after{content:"";position:absolute;top:-40%;left:-80%;width:60%;height:180%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);transform:rotate(20deg);animation:sp-shine 2.4s ease-in-out infinite}
+      .sp-logo{width:78px;height:78px;object-fit:contain;animation:sp-spin-in .9s cubic-bezier(.2,.9,.3,1.25) both,sp-float 2.4s ease-in-out .9s infinite}
+      .sp-name{color:#993556;font-weight:700;font-size:15px;letter-spacing:.02em;text-align:center;margin:0}
+      .sp-sub{color:#9ca3af;font-size:12px;text-align:center;margin:4px 0 0}
+      .sp-dots span{display:inline-block;animation:sp-dot 1.2s infinite}.sp-dots span:nth-child(2){animation-delay:.2s}.sp-dots span:nth-child(3){animation-delay:.4s}
+      @keyframes sp-ring{0%{transform:scale(.85);opacity:.55}100%{transform:scale(1.55);opacity:0}}
+      @keyframes sp-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+      @keyframes sp-shine{0%,35%{left:-80%}75%,100%{left:130%}}
+      @keyframes sp-spin-in{0%{transform:scale(.3) rotate(-160deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+      @keyframes sp-float{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-4px) rotate(4deg)}}
+      @keyframes sp-dot{0%,80%,100%{opacity:.2}40%{opacity:1}}
+      @media (prefers-reduced-motion:reduce){.sp-ring,.sp-plate,.sp-plate::after,.sp-logo,.sp-dots span{animation:none!important}.sp-ring{display:none}}
+    </style>
   </head>
   
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="sp-splash"><div class="sp-stage"><span class="sp-ring"></span><span class="sp-ring"></span><span class="sp-ring"></span><div class="sp-plate"><img class="sp-logo" src="/logo-sp-blanco.png" alt="" /></div></div><div><p class="sp-name">Estudio de Canto Sandra Paloschi</p><p class="sp-sub">Iniciando<span class="sp-dots"><span>.</span><span>.</span><span>.</span></span></p></div></div></div>
     <script type="module" src="/src/main.jsx"></script>
 
     <script>

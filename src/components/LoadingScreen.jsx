@@ -43,16 +43,20 @@ export function SoundWave({ size = 'md', color = 'rose' }) {
   );
 }
 
-// Pantalla completa de carga — para app inicial
+// Pantalla completa de carga: el logo SP animado (mismas clases que la
+// pantalla de index.html, así no hay salto entre una y otra).
 export function LoadingScreen({ text = '' }) {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[radial-gradient(ellipse_at_top,_#ffe4e6_10%,_#fff_60%)] gap-5">
-      <SoundWave size="lg" color="rose" />
-      <div className="text-center">
-        <p className="text-rose-600 font-bold text-sm tracking-wide">
-          {text || 'Estudio de Canto Sandra Paloschi'}
-        </p>
-        {!text && <p className="text-gray-400 text-xs mt-0.5">Iniciando...</p>}
+    <div className="sp-splash">
+      <div className="sp-stage">
+        <span className="sp-ring" /><span className="sp-ring" /><span className="sp-ring" />
+        <div className="sp-plate">
+          <img className="sp-logo" src="/logo-sp-blanco.png" alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+        </div>
+      </div>
+      <div>
+        <p className="sp-name">{text || 'Estudio de Canto Sandra Paloschi'}</p>
+        {!text && <p className="sp-sub">Iniciando<span className="sp-dots"><span>.</span><span>.</span><span>.</span></span></p>}
       </div>
     </div>
   );
