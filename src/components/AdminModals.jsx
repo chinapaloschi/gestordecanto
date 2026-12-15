@@ -902,34 +902,7 @@ export const BackupRestoreModal = ({ isOpen, onClose, db, userId, appId, showMes
         </div>
     );
 };
-// === Helpers de tickets (QR) ===
-const LOGO_URL_QR = "https://res.cloudinary.com/dgtwruyzj/image/upload/v1754065137/WhatsApp_Image_2025-07-21_at_11.43.30_AM-Photoroom_qi6wgn.png";
-const makeTicketCode = () => uuidv4().replace(/-/g, '').slice(0, 24);
 
-// URL que irá dentro del QR (ajusta tu dominio si hace falta)
-const buildTicketURL = ({ appId, eventId, ticketId }) =>
-  `${location.origin}/${ROUTES.TICKET}?e=${encodeURIComponent(eventId)}&t=${encodeURIComponent(ticketId)}&a=${encodeURIComponent(appId)}`;
-
-async function createTicketsForEvent({ db, appId, eventId, quantity = 1, price = 0, buyerName = null, assignedTo = null, assignedToName = null }) {
-  const col = fsCollection(db, `artifacts/${appId}/events/${eventId}/tickets`);
-  const ids = [];
-  for (let i = 0; i < quantity; i++) {
-    const code = makeTicketCode();
-    const ref = await fsAddDoc(col, {
-      code,
-      status: 'unused',
-      usedAt: null,
-      assignedTo: assignedTo,
-      assignedToName: assignedToName,
-      buyerName,
-      price: Number(price) || 0,
-      seat: null,
-      createdAt: new Date(),
-    });
-    ids.push(ref.id);
-  }
-  return ids;
-}
 
 
 // ▼ REEMPLAZÁ TU COMPONENTE ManageTicketsModal CON ESTA VERSIÓN FINAL Y COMPLETA ▼

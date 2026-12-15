@@ -477,10 +477,6 @@ export const PublicTicketsSection = ({ db, appId, student, v2 = false }) => {
     </>
   );
 };
-async function makeQrPng(text, { size = 512, margin = 2 } = {}) {
-  try { return await QRCode.toDataURL(text, { width: size, margin }); }
-  catch (e) { console.error('makeQrPng', e); return null; }
-}
 
 function downloadDataUrl(filename, dataUrl) {
   try {

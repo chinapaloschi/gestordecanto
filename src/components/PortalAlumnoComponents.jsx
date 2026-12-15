@@ -582,15 +582,7 @@ export function FloatingAdminMessagesButton({ db, appId, students, showMessage }
 }
 // ======== [End Floating Admin Messages Button] ========
 
-// === Ensure Firebase Auth session persists across app restarts (PWA) ===
-try {
-  // Try IndexedDB first (recommended). If not available, fallback to localStorage.
-  setPersistence(auth, indexedDBLocalPersistence).catch(() => 
-    setPersistence(auth, browserLocalPersistence)
-  );
-} catch (e) {
-  // Non-fatal: if persistence setup falla, Firebase igual intentará hidratar sesión
-}
+
 
 /* ========================= PDF EXPORT HELPERS (Ingresos / Egresos / Total) =========================
    - Usa jsPDF (ya presente en el proyecto) para generar PDFs sin abrir 'Imprimir'.
@@ -891,7 +883,7 @@ export function UnpaidClassDeleteButton({ db, appId, student, renderTrigger }) {
       await hardDeleteScheduledClass({ db, appId, classId: sel });
       await load();
       setSel("");
-      if (typeof softRefreshApp === "function") { try { await softRefreshApp(); } catch {} }
+      
     } finally { setLoading(false); }
   };
 
@@ -956,7 +948,7 @@ export function UnpaidClassDeleteButton({ db, appId, student, renderTrigger }) {
                       await load();
                       setSel("");
                       setPkgInfo(null);
-                      if (typeof softRefreshApp === "function") { try { await softRefreshApp(); } catch {} }
+                      
                     }}
                   >
                     Eliminar paquete completo

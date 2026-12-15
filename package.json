@@ -8,7 +8,12 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check": "node scripts/check.cjs",
+    "deploy": "npm run check && npm run build && firebase deploy --only hosting",
+    "deploy:reglas": "npm run check && firebase deploy --only firestore:rules,storage",
+    "deploy:funciones": "npm run check && firebase deploy --only functions",
+    "deploy:todo": "npm run check && npm run build && firebase deploy --only hosting,firestore:rules,storage,functions"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",
@@ -26,6 +31,9 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",
     "autoprefixer": "^10.4.21",
+    "eslint": "^8.57.1",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^4.6.2",
     "postcss": "^8.5.6",
     "replace-in-file": "^8.3.0",
     "tailwindcss": "^3.4.13",

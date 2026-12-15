@@ -1,4 +1,5 @@
-﻿const playSound = (src) => { try { new Audio(src).play().catch(()=>{}); } catch {} };
+/* global jsQR -- se carga desde un CDN al abrir el escáner */
+const playSound = (src) => { try { new Audio(src).play().catch(()=>{}); } catch {} };
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { collection as fsCollection, doc, getDoc, getDocs, updateDoc, deleteDoc, query, where, orderBy, onSnapshot, serverTimestamp, runTransaction, addDoc as fsAddDoc , limit } from 'firebase/firestore';

@@ -18,6 +18,7 @@ import { getClassTypeInfo } from '../utils/classHelpers.js';
 import { buildWhatsappLink, isValidArgWhatsappNumber } from '../utils/whatsapp.js';
 import { appConfirm, appPrompt } from '../utils/dialogs.js';
 import { getLocalToday } from '../utils/dateHelpers.js';
+import { auth } from '../firebaseConfig.js';
 
 const cfgPath = (appId, cycle) => `artifacts/${appId}/enrollments/${cycle}`;
 const respPath = (appId, cycle, sid) => `artifacts/${appId}/enrollments/${cycle}/students/${sid}`;
@@ -382,6 +383,8 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, userId, stude
 
   const count = (k) => rows.filter(x => (Array.isArray(k) ? k.includes(x.st) : x.st === k)).length;
   const unpaidKeep = rows.filter(x => ['keep', 'keepSent'].includes(x.st));
+  // Dijeron que siguen pero todavía no mandaron el comprobante.
+  const noReceipt = rows.filter(x => x.st === 'keep');
   const pastDeadline = cfg?.payDeadline && getLocalToday() > cfg.payDeadline;
   const FILTERS = [
     ['all', 'Todos', rows.length], ['none', 'Sin responder', count('none')], ['change', 'Piden cambio', count('change')],
@@ -454,6 +457,43 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, userId, stude
     setBusy(true);
     for (const x of unpaidKeep) await patch(x.s.id, { released: true });
     setBusy(false); say(`Se liberaron ${unpaidKeep.length} horario(s)`);
+  };
+
+  // Recordatorio de pago: queda como mensaje en el portal del alumno y le
+  // llega la notificación al celular (si la tiene activada). Se anota la
+  // fecha en su respuesta para ver a quién ya se le recordó.
+  const payReminderText = (first) => `Hola${first ? ' ' + first : ''}! 🎶 Gracias por confirmar que seguís en ${cycle}. Para reservar tu lugar falta la matrícula de $${fmtMoney(cfg?.fee)}${cfg?.payDeadline ? ` (precio de beneficio hasta el ${fmtDMY(cfg.payDeadline)})` : ''}. La podés pagar y subir el comprobante desde tu portal, en Inicio. ¡Gracias!`;
+  const sendPayReminder = async (list, { ask = true } = {}) => {
+    const targets = cfg?.testOnly ? list.filter(x => (cfg.testStudentIds || []).includes(x.s.id)) : list;
+    if (!targets.length) { say('No hay a quién recordarle.', 'info'); return; }
+    let text = payReminderText(targets.length === 1 ? nameOf(targets[0].s).split(' ')[0] : '');
+    if (ask) {
+      const edited = await appPrompt(targets.length === 1 ? `Mensaje para ${nameOf(targets[0].s)}:` : `Mensaje para ${targets.length} alumnos (le llega a cada uno con su nombre):`, text, { multiline: true });
+      if (edited == null || !String(edited).trim()) return;
+      text = String(edited).trim();
+    }
+    setBusy(true);
+    let ok = 0;
+    try {
+      for (const x of targets) {
+        const first = nameOf(x.s).split(' ')[0];
+        const personal = targets.length > 1 ? text.replace(/^Hola!/, `Hola ${first}!`) : text;
+        await addDoc(fsCollection(db, `artifacts/${appId}/studentMessages/${x.s.id}/messages`), {
+          text: personal, createdAt: serverTimestamp(), author: auth?.currentUser?.email || '', type: 'direct',
+          studentId: x.s.id, studentName: nameOf(x.s),
+        });
+        await setDoc(doc(db, respPath(appId, cycle, x.s.id)), { payReminderAt: serverTimestamp(), payReminders: (x.r?.payReminders || 0) + 1 }, { merge: true });
+        ok++;
+      }
+      let sent = 0;
+      try {
+        const fn = httpsCallable(getFunctions(), 'sendPushNotification');
+        const r = await fn({ studentIds: targets.map(x => x.s.id), title: 'Estudio Sandra Paloschi 🎵', body: targets.length === 1 ? text : `Recordá pagar la matrícula ${cycle} para confirmar tu lugar 🎶`, appId, url: `/#/checkin?a=${appId}` });
+        sent = r.data?.sent || 0;
+      } catch (e) { console.error(e); }
+      say(`Mensaje enviado a ${ok} alumno${ok === 1 ? '' : 's'}${sent ? ` (+${sent} notificación${sent === 1 ? '' : 'es'})` : ''}.`);
+    } catch (e) { console.error(e); say(`Se enviaron ${ok}; falló el resto: ${e.message}`, 'error'); }
+    finally { setBusy(false); }
   };
 
   const notify = async (idsIn, body) => {
@@ -554,7 +594,7 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, userId, stude
 
           <div className="flex flex-wrap gap-2">
             <button disabled={busy} onClick={() => notify(rows.filter(x => x.st === 'none').map(x => x.s.id), `Ya podés confirmar tu lugar para ${cycle} desde tu portal 🎵`)} className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-[#993556] disabled:opacity-50">🔔 Avisar a los {count('none')} sin responder</button>
-            <button disabled={busy} onClick={() => notify(unpaidKeep.map(x => x.s.id), `Recordá pagar la matrícula ${cycle} para confirmar tu lugar${cfg.payDeadline ? ` (hasta el ${fmtDMY(cfg.payDeadline)})` : ''}`)} className="px-3 py-2 rounded-xl text-xs font-bold text-[#72243E] bg-white border border-[#993556]/30 disabled:opacity-50">💳 Recordar pago a {unpaidKeep.length}</button>
+            <button disabled={busy || !noReceipt.length} onClick={() => sendPayReminder(noReceipt)} className="px-3 py-2 rounded-xl text-xs font-bold text-[#72243E] bg-white border border-[#993556]/30 disabled:opacity-50">💬 Recordar pago a los {noReceipt.length} sin comprobante</button>
           </div>
 
           {pastDeadline && unpaidKeep.length > 0 && (
@@ -584,6 +624,8 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, userId, stude
                   </div>
                   {x.r?.comment && <p className="text-xs text-[#72243E] mt-1">💬 “{x.r.comment}”</p>}
                   <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    {x.st === 'keep' && <button disabled={busy} onClick={() => sendPayReminder([x])} className="px-2 py-1 rounded-lg text-[11px] font-semibold text-white bg-[#993556] disabled:opacity-50">💬 Recordar pago</button>}
+                    {x.st === 'keep' && x.r?.payReminderAt && <span className="text-[10px] text-gray-400">recordado {x.r.payReminders > 1 ? `${x.r.payReminders} veces, ` : ''}el {(() => { const d = toDate(x.r.payReminderAt); return d ? `${d.getDate()}/${d.getMonth() + 1}` : ''; })()}</span>}
                     {wa && <a href={wa} target="_blank" rel="noreferrer" className="px-2 py-1 rounded-lg text-[11px] font-semibold text-white bg-[#25D366]">WhatsApp</a>}
                     {(x.st === 'change' || x.r?.assignedSchedule) && <button onClick={() => assign(x)} className="px-2 py-1 rounded-lg text-[11px] font-semibold text-[#72243E] bg-rose-50">{x.r?.assignedSchedule ? 'Cambiar horario' : 'Asignar horario'}</button>}
                     {x.r?.choice && x.r.choice !== 'leave' && !x.r?.released && (x.st !== 'change') && (

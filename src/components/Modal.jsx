@@ -1,12 +1,7 @@
-import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 
 export const Modal = ({ isOpen, onClose, title, footer, children, size = 'xl' }) => {
   if (!isOpen) return null;
-
-  useEffect(() => {
-    return () => {};
-  }, []);
 
   const width =
     size === 'sm'   ? 'max-w-md' :

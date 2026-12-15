@@ -47,9 +47,11 @@ export function DialogHost() {
       <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl p-5">
         {opts?.title && <h3 className="text-base font-bold text-gray-900 mb-2">{opts.title}</h3>}
         <p className="text-sm text-gray-700 whitespace-pre-line">{message}</p>
-        {kind === 'prompt' && (
-          <input autoFocus value={value} onChange={e => setValue(e.target.value)}
-            className="mt-3 w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-rose-300" />
+        {kind === 'prompt' && (opts?.multiline
+          ? <textarea autoFocus rows={6} value={value} onChange={e => setValue(e.target.value)}
+              className="mt-3 w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-rose-300" />
+          : <input autoFocus value={value} onChange={e => setValue(e.target.value)}
+              className="mt-3 w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-rose-300" />
         )}
         <div className="mt-5 flex justify-end gap-2">
           {kind !== 'alert' && (

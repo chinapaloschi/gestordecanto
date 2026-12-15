@@ -582,29 +582,11 @@ const closeAddStudentForm = useCallback(() => {
 
             } else {
 
-                try {
-
-                    if (initialAuthToken) {
-
-                        await signInWithCustomToken(auth, initialAuthToken);
-
-                    } else {
-
-                        await signInAnonymously(auth);
-
-                    }
-
-                } catch (error) {
-
-                    console.error("Error al iniciar sesión:", error);
-
-                    setMessage({ text: `Error al iniciar sesión: ${error.message}`, type: 'error' });
-
-                
-
-    if (typeof setLoading === 'function') setLoading(false);
-
-}
+                // Sin sesión: se queda en la pantalla de login. (Antes intentaba un
+                // login anónimo con variables que no existían y mostraba un error.)
+                setUser(null);
+                setUserId(null);
+                if (typeof setLoading === 'function') setLoading(false);
 
             }
 
