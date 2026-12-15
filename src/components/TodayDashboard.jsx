@@ -437,7 +437,7 @@ function MonthMoneyCard({ metrics, mesNombre, mesSiguiente, onOpenStudent, onMar
         <span className="text-[11px] text-gray-400">{daysLeft === 0 ? 'último día del mes' : `faltan ${daysLeft} día${daysLeft !== 1 ? 's' : ''}`}</span>
       </div>
       <div className="flex items-baseline gap-2 mt-1">
-        <span className="font-ticket text-3xl font-semibold text-gray-900 tabular-nums">{money(total)}</span>
+        <span className="font-ticket text-2xl sm:text-3xl font-semibold text-gray-900 tabular-nums whitespace-nowrap">{money(total)}</span>
         <span className="text-xs text-gray-500">facturado</span>
       </div>
       <div className="flex h-3 rounded-full overflow-hidden bg-gray-100 mt-3 mb-2">
