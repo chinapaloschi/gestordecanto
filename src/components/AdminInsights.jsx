@@ -369,88 +369,112 @@ export const Horarios2027Panel = ({ students = [], scheduledClasses = [], rows =
     return [...t].sort();
   }, [slots, incoming, withFriSat]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Cada turno queda en uno de 3 estados, en palabras simples:
+  //  disponible → nadie lo va a usar en 2027 (estaba libre o el alumno se va)
+  //  pendiente  → todavía no se sabe (no respondió o pidió cambio)
+  //  tomado     → alguien confirmó que sigue o tiene ese horario asignado
   const cellInfo = (dow, time) => {
     const occ = slots.filter(s => s.dow === dow && s.time === time).map(o => ({ ...o, st: occStatus(o) }));
     const inc = incoming.filter(s => s.dow === dow && s.time === time);
     const shared = occ.some(o => isSharedClassType(o.type));
+    const staying = occ.filter(o => ['sigue', 'pagado'].includes(o.st));
+    const unsure = occ.filter(o => ['duda', 'cambio'].includes(o.st));
+    const leaving = occ.filter(o => o.st === 'libera');
     let state;
-    if (occ.some(o => ['sigue', 'pagado'].includes(o.st)) || inc.length) state = 'ocupado';
-    else if (occ.some(o => ['duda', 'cambio'].includes(o.st))) state = 'duda';
-    else if (occ.length) state = 'liberado';
-    else state = 'libre';
-    return { occ, inc, shared, state };
+    if (staying.length || inc.length) state = 'tomado';
+    else if (unsure.length) state = 'pendiente';
+    else state = 'disponible';
+    return { occ, inc, shared, staying, unsure, leaving, state };
   };
   const all = days.flatMap(d => times.map(t => ({ d, t, ...cellInfo(d, t) })));
-  const n = (s) => all.filter(c => c.state === s).length;
-  const STYLE = {
-    libre: 'border-dashed border-emerald-200 bg-emerald-50/40',
-    liberado: 'border-emerald-300 bg-emerald-100/70',
-    duda: 'border-amber-200 bg-amber-50',
-    ocupado: 'border-gray-200 bg-white',
-  };
-  const LBL = { sigue: ['$', 'Sigue (falta matrícula)', 'text-amber-700'], pagado: ['✓', 'Inscripto/a', 'text-emerald-700'], libera: ['✕', 'Se va / se muda', 'text-red-600 line-through'], cambio: ['↔', 'Pide cambio (sin asignar)', 'text-[#993556]'], duda: ['?', 'Sin responder', 'text-gray-400'] };
+  const byState = (st) => all.filter(c => c.state === st);
+  const why = (o) => o.st === 'cambio'
+    ? `pidió cambio${rowBy.get(o.sid)?.r?.comment ? `: “${rowBy.get(o.sid).r.comment}”` : ''}`
+    : 'todavía no respondió';
+  const COLOR = { disponible: 'bg-emerald-100 border-emerald-300 text-emerald-900', pendiente: 'bg-amber-50 border-amber-300 text-amber-900', tomado: 'bg-gray-50 border-gray-200 text-gray-500' };
+  const WORD = { disponible: 'Disponible', pendiente: 'Pendiente', tomado: 'Tomado' };
 
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {[['Ocupados', n('ocupado'), 'text-gray-900', 'Alguien confirmó o tiene horario nuevo asignado'], ['Liberados', n('liberado'), 'text-emerald-700', 'Quien estaba no sigue o se cambió de turno'], ['En duda', n('duda'), 'text-amber-700', 'Sin responder o pidió cambio'], ['Libres', n('libre'), 'text-emerald-600', 'Nadie los usaba']].map(([l, v, c, h]) => (
-          <div key={l} className="rounded-2xl bg-gray-50 px-3 py-2.5" title={h}><p className={`text-lg font-bold tabular-nums leading-tight ${c}`}>{v}</p><p className="text-[11px] text-gray-500">{l}</p></div>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-500">
-        {Object.entries(LBL).map(([k, [ic, l, c]]) => <span key={k}><b className={c.split(' ')[0]}>{ic}</b> {l}</span>)}
-        <span><b className="text-sky-700">＋</b> Entra (cambio asignado o alumno nuevo)</span>
-        <label className="ml-auto flex items-center gap-1.5"><input type="checkbox" checked={withFriSat} onChange={(e) => setWithFriSat(e.target.checked)} className="accent-[#993556]" /> Viernes y sábado</label>
-      </div>
-
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[620px] border-separate border-spacing-1 text-xs">
-          <thead><tr><th className="w-12" />{days.map(d => <th key={d} className="text-left font-semibold text-gray-700 px-1">{DAY[d]}</th>)}</tr></thead>
-          <tbody>
-            {times.map(t => (
-              <tr key={t}>
-                <td className="text-right pr-1 font-semibold text-gray-500 tabular-nums align-top pt-2">{t}</td>
-                {days.map(d => {
-                  const c = cellInfo(d, t);
-                  const isSel = sel && sel.d === d && sel.t === t;
-                  return (
-                    <td key={d} onClick={() => setSel(isSel ? null : { d, t })} className={`align-top rounded-lg border px-2 py-1.5 cursor-pointer ${STYLE[c.state]} ${isSel ? 'ring-2 ring-[#993556]' : ''}`}>
-                      {c.state === 'libre' && <span className="font-semibold text-emerald-700">Libre</span>}
-                      {c.state === 'liberado' && <span className="block font-semibold text-emerald-800">Se libera</span>}
-                      {c.shared && <span className={`inline-block mb-0.5 px-1.5 rounded text-[10px] font-semibold ${getClassTypeInfo(c.occ[0].type).badge}`}>{getClassTypeInfo(c.occ[0].type).label}</span>}
-                      {c.occ.slice(0, 3).map(o => <span key={o.sid} className={`block truncate ${LBL[o.st][2]}`}><b className="mr-1">{LBL[o.st][0]}</b>{short(o.name)}</span>)}
-                      {c.occ.length > 3 && <span className="text-[10px] text-gray-400">+{c.occ.length - 3} más</span>}
-                      {c.inc.map((i, k) => <span key={k} className="block truncate text-sky-700"><b className="mr-1">＋</b>{short(i.name)}</span>)}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div className="space-y-4">
+      {/* 1. Lo que se puede ofrecer ya */}
+      <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-4">
+        <p className="text-base font-bold text-emerald-900">✅ Horarios disponibles para ofrecer ({byState('disponible').length})</p>
+        <p className="text-xs text-emerald-800 mb-2">Nadie los va a usar en {new Date().getFullYear() + 1}: estaban libres o el alumno dijo que no sigue.</p>
+        <div className="flex flex-wrap gap-1.5">
+          {byState('disponible').map(c => (
+            <span key={`${c.d}${c.t}`} className="px-2.5 py-1 rounded-full bg-white border border-emerald-300 text-sm font-semibold text-emerald-900">
+              {DAY[c.d]} {c.t}{c.leaving.length ? <span className="font-normal text-emerald-700"> · deja {c.leaving.map(o => o.name.split(' ')[0]).join(', ')}</span> : null}
+            </span>
+          ))}
+          {!byState('disponible').length && <span className="text-sm text-emerald-800">Por ahora ninguno.</span>}
+        </div>
       </div>
 
-      {sel && (() => {
-        const c = cellInfo(sel.d, sel.t);
-        return (
-          <div className="rounded-2xl border border-gray-200 bg-gray-50 p-3 text-sm">
-            <p className="font-semibold text-gray-900">{DAY[sel.d]} {sel.t}</p>
-            {!c.occ.length && !c.inc.length && <p className="text-emerald-700">Turno libre.</p>}
-            {c.occ.map(o => <p key={o.sid} className="text-gray-700">· {o.name} <span className="text-gray-400">({getClassTypeInfo(o.type).label} · {LBL[o.st][1]})</span></p>)}
-            {c.inc.map((i, k) => <p key={k} className="text-sky-800">＋ {i.name} <span className="text-gray-400">({i.kind === 'nuevo' ? 'alumno nuevo' : 'se cambia a este turno'})</span></p>)}
-          </div>
-        );
-      })()}
+      {/* 2. Lo que todavía no se sabe */}
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+        <p className="text-base font-bold text-amber-900">⏳ Pendientes: todavía no se sabe ({byState('pendiente').length})</p>
+        <p className="text-xs text-amber-800 mb-2">Se liberan si el alumno no sigue o se cambia de horario.</p>
+        <div className="divide-y divide-amber-100">
+          {byState('pendiente').map(c => (
+            <div key={`${c.d}${c.t}`} className="py-1.5 flex flex-wrap gap-x-2 text-sm">
+              <span className="font-semibold text-amber-950 w-24 shrink-0">{DAY[c.d]} {c.t}</span>
+              <span className="text-gray-700">{c.unsure.map(o => <span key={o.sid} className="block">{o.name} <span className="text-gray-500">— {why(o)}</span></span>)}</span>
+            </div>
+          ))}
+          {!byState('pendiente').length && <p className="text-sm text-amber-800">Ninguno: ya respondieron todos.</p>}
+        </div>
+      </div>
 
-      {all.some(c => c.state === 'liberado') && (
-        <div className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-3">
-          <p className="text-sm font-semibold text-emerald-900">Turnos que se liberan para 2027</p>
-          {all.filter(c => c.state === 'liberado').map(c => (
-            <p key={`${c.d}${c.t}`} className="text-xs text-gray-700 mt-1">· <b>{DAY[c.d]} {c.t}</b> — {c.occ.map(o => o.name).join(', ')}</p>
+      {/* 3. Tomados */}
+      <details className="rounded-2xl border border-gray-200 p-4">
+        <summary className="text-base font-bold text-gray-800 cursor-pointer">🔒 Tomados: confirmaron que siguen ({byState('tomado').length})</summary>
+        <div className="mt-2 divide-y divide-gray-100">
+          {byState('tomado').map(c => (
+            <div key={`${c.d}${c.t}`} className="py-1.5 flex flex-wrap gap-x-2 text-sm">
+              <span className="font-semibold text-gray-900 w-24 shrink-0">{DAY[c.d]} {c.t}</span>
+              <span className="text-gray-700">
+                {c.staying.map(o => <span key={o.sid} className="block">{o.name} <span className={o.st === 'pagado' ? 'text-emerald-700' : 'text-gray-500'}>— {o.st === 'pagado' ? 'matrícula pagada' : 'falta la matrícula'}</span></span>)}
+                {c.inc.map((i, k) => <span key={k} className="block text-sky-800">{i.name} <span className="text-gray-500">— {i.kind === 'nuevo' ? 'alumno nuevo' : 'se cambia a este horario'}</span></span>)}
+                {c.unsure.map(o => <span key={o.sid} className="block text-gray-500">{o.name} — {why(o)}</span>)}
+              </span>
+            </div>
           ))}
         </div>
-      )}
-      <p className="text-[11px] text-gray-400">Los horarios fijos salen de las clases de las últimas y próximas 5 semanas. Los horarios asignados a mano se leen del texto (por ejemplo "Miércoles 16:00").</p>
+      </details>
+
+      {/* 4. Grilla, solo con 3 colores */}
+      <div>
+        <div className="flex items-center gap-3 text-xs text-gray-600 mb-1">
+          <span className="font-semibold text-gray-800">Grilla semanal</span>
+          <span><span className="inline-block w-3 h-3 rounded bg-emerald-200 border border-emerald-400 align-middle" /> Disponible</span>
+          <span><span className="inline-block w-3 h-3 rounded bg-amber-100 border border-amber-300 align-middle" /> Pendiente</span>
+          <span><span className="inline-block w-3 h-3 rounded bg-gray-100 border border-gray-300 align-middle" /> Tomado</span>
+          <label className="ml-auto flex items-center gap-1.5"><input type="checkbox" checked={withFriSat} onChange={(e) => setWithFriSat(e.target.checked)} className="accent-[#993556]" /> Viernes y sábado</label>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] border-separate border-spacing-1 text-xs">
+            <thead><tr><th className="w-12" />{days.map(d => <th key={d} className="text-left font-semibold text-gray-700 px-1">{DAY[d]}</th>)}</tr></thead>
+            <tbody>
+              {times.map(t => (
+                <tr key={t}>
+                  <td className="text-right pr-1 font-semibold text-gray-500 tabular-nums">{t}</td>
+                  {days.map(d => {
+                    const c = cellInfo(d, t);
+                    const names = c.state === 'tomado' ? [...c.staying.map(o => o.name), ...c.inc.map(i => i.name)] : c.state === 'pendiente' ? c.unsure.map(o => o.name) : [];
+                    return (
+                      <td key={d} className={`rounded-lg border px-2 py-1.5 ${COLOR[c.state]}`}>
+                        <span className="block font-bold">{WORD[c.state]}{c.shared ? ` · ${getClassTypeInfo(c.occ[0].type).label}` : ''}</span>
+                        {names.length > 0 && <span className="block truncate text-[11px] opacity-80">{names.map(n => short(n)).join(', ')}</span>}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p className="text-[11px] text-gray-400">Se arma con el horario fijo de cada alumno (sus clases de las últimas y próximas 5 semanas) y lo que respondió en la inscripción. Se actualiza solo.</p>
     </div>
   );
 };
