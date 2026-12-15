@@ -88,3 +88,13 @@ export function isHolidayLogoOn() {
   } catch { return false; }
 }
 export const MONTHS_ES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+
+// Horario de almuerzo de Sandra: de 13 a 14 no se ofrece nunca (ni en
+// Disponibilidad, ni en la página de clase de prueba, ni en los horarios
+// libres de la inscripción).
+export const LUNCH = { start: '13:00', end: '14:00' };
+const toMin = (hhmm) => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+export const overlapsLunch = (startTime, durationMin = 60) => {
+  const s = toMin(startTime), e = s + (Number(durationMin) || 60);
+  return s < toMin(LUNCH.end) && e > toMin(LUNCH.start);
+};

@@ -8,7 +8,7 @@ import { DEFAULT_ENROLLMENT_NOTE } from './Inscripcion.jsx';
 import { isHolidayLogoOn } from '../utils/businessRules.js';
 
 const DAYS = [['lun', 'Lunes'], ['mar', 'Martes'], ['mie', 'Miércoles'], ['jue', 'Jueves']];
-const SLOTS = [['12-14', '12 a 14 hs'], ['14-16', '14 a 16 hs'], ['16-19', '16 a 19 hs']];
+const SLOTS = [['12-14', '12 a 13 hs'], ['14-16', '14 a 16 hs'], ['16-19', '16 a 19 hs']];
 const TYPES = [['individual', 'Individual'], ['group', 'Grupal'], ['choir', 'Coral'], ['harmony', 'Armonía'], ['unsure', 'Todavía no sé']];
 const EXP = [['none', 'Nunca canté'], ['some', 'Un poco, por mi cuenta'], ['yes', 'Sí, con profe']];
 const SOURCES = [['instagram', 'Instagram'], ['recomendacion', 'Me lo recomendaron'], ['google', 'Google'], ['muestra', 'Fui a una muestra'], ['otro', 'Otro']];

@@ -2,6 +2,7 @@
 // todo con lo que el admin ya tiene cargado (alumnos, clases y pagos), más
 // las respuestas de la inscripción activa para el mapa.
 import React from 'react';
+import { overlapsLunch } from '../utils/businessRules.js';
 import { paidByPeriodMonth } from '../utils/finance.js';
 import { collection as fsCollection, onSnapshot, query, where } from 'firebase/firestore';
 import { Modal, ModalHeader } from './Modal.jsx';
@@ -58,7 +59,7 @@ const ST = {
   none: ['?', 'Sin responder', 'text-gray-400'],
 };
 const stOf = (r) => !r || !r.choice ? 'none' : r.released || r.choice === 'leave' ? 'leave' : r.choice === 'change' && !r.assignedSchedule ? 'change' : r.matriculaPaid ? 'paid' : 'keep';
-const SLOT_RANGES = { '12-14': [12, 14], '14-16': [14, 16], '16-19': [16, 19] };
+const SLOT_RANGES = { '12-14': [12, 13], '14-16': [14, 16], '16-19': [16, 19] }; // '12-14' quedó como clave: es de 12 a 13 (13 a 14 almuerzo)
 
 export const HorariosMapModal = ({ isOpen, onClose, db, appId, students = [], scheduledClasses = [] }) => {
   const [withFriSat, setWithFriSat] = React.useState(false);
@@ -82,7 +83,7 @@ export const HorariosMapModal = ({ isOpen, onClose, db, appId, students = [], sc
   const slots = React.useMemo(() => regularSlots(students, scheduledClasses), [students, scheduledClasses]);
   const days = withFriSat ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4];
   const times = React.useMemo(() => {
-    const t = new Set(['12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00']);
+    const t = new Set(['12:00', '14:00', '15:00', '16:00', '17:00', '18:00']); // 13 a 14: almuerzo
     slots.filter(s => days.includes(s.dow)).forEach(s => t.add(s.time));
     return [...t].sort();
   }, [slots, withFriSat]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -98,7 +99,7 @@ export const HorariosMapModal = ({ isOpen, onClose, db, appId, students = [], sc
     });
   };
   const cellsAll = days.flatMap(d => times.map(t => ({ d, t, list: cell(d, t) })));
-  const free = cellsAll.filter(c => !c.list.length).length;
+  const free = cellsAll.filter(c => !c.list.length && !overlapsLunch(c.t, 60)).length;
   const freeing = cellsAll.filter(c => c.list.length && c.list.every(x => stOf(resps[x.sid]) === 'leave')).length;
   const changes = Object.entries(resps).filter(([, r]) => stOf(r) === 'change');
   const nameById = new Map(students.map(s => [s.id, nameOf(s)]));
@@ -363,7 +364,7 @@ export const Horarios2027Panel = ({ students = [], scheduledClasses = [], rows =
 
   const days = withFriSat ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4];
   const times = React.useMemo(() => {
-    const t = new Set(['12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00']);
+    const t = new Set(['12:00', '14:00', '15:00', '16:00', '17:00', '18:00']); // 13 a 14: almuerzo
     slots.filter(s => days.includes(s.dow)).forEach(s => t.add(s.time));
     incoming.filter(s => days.includes(s.dow)).forEach(s => t.add(s.time));
     return [...t].sort();
@@ -387,12 +388,12 @@ export const Horarios2027Panel = ({ students = [], scheduledClasses = [], rows =
     return { occ, inc, shared, staying, unsure, leaving, state };
   };
   const all = days.flatMap(d => times.map(t => ({ d, t, ...cellInfo(d, t) })));
-  const byState = (st) => all.filter(c => c.state === st);
+  const byState = (st) => all.filter(c => c.state === st && !(st === 'disponible' && overlapsLunch(c.t, 60)));
   const why = (o) => o.st === 'cambio'
     ? `pidió cambio${rowBy.get(o.sid)?.r?.comment ? `: “${rowBy.get(o.sid).r.comment}”` : ''}`
     : 'todavía no respondió';
-  const COLOR = { disponible: 'bg-emerald-100 border-emerald-300 text-emerald-900', pendiente: 'bg-amber-50 border-amber-300 text-amber-900', tomado: 'bg-gray-50 border-gray-200 text-gray-500' };
-  const WORD = { disponible: 'Disponible', pendiente: 'Pendiente', tomado: 'Tomado' };
+  const COLOR = { disponible: 'bg-emerald-100 border-emerald-300 text-emerald-900', pendiente: 'bg-amber-50 border-amber-300 text-amber-900', tomado: 'bg-gray-50 border-gray-200 text-gray-500', almuerzo: 'bg-gray-100 border-gray-200 text-gray-400' };
+  const WORD = { disponible: 'Disponible', pendiente: 'Pendiente', tomado: 'Tomado', almuerzo: 'Almuerzo' };
 
   return (
     <div className="space-y-4">
@@ -459,7 +460,8 @@ export const Horarios2027Panel = ({ students = [], scheduledClasses = [], rows =
                 <tr key={t}>
                   <td className="text-right pr-1 font-semibold text-gray-500 tabular-nums">{t}</td>
                   {days.map(d => {
-                    const c = cellInfo(d, t);
+                    const c0 = cellInfo(d, t);
+                    const c = (c0.state === 'disponible' && overlapsLunch(t, 60)) ? { ...c0, state: 'almuerzo' } : c0;
                     const names = c.state === 'tomado' ? [...c.staying.map(o => o.name), ...c.inc.map(i => i.name)] : c.state === 'pendiente' ? c.unsure.map(o => o.name) : [];
                     return (
                       <td key={d} className={`rounded-lg border px-2 py-1.5 ${COLOR[c.state]}`}>

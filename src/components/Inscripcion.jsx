@@ -668,7 +668,7 @@ const L = {
   classType: { individual: 'Individual', group: 'Grupal', choir: 'Coral', harmony: 'Armonía', unsure: 'No sabe' },
   experience: { none: 'nunca cantó', some: 'un poco', yes: 'con profe' },
   days: { lun: 'Lun', mar: 'Mar', mie: 'Mié', jue: 'Jue', vie: 'Vie', sab: 'Sáb' },
-  slots: { manana: 'mañana', tarde: 'tarde', noche: 'noche', '12-14': '12-14 hs', '14-16': '14-16 hs', '16-19': '16-19 hs' },
+  slots: { manana: 'mañana', tarde: 'tarde', noche: 'noche', '12-14': '12-13 hs', '14-16': '14-16 hs', '16-19': '16-19 hs' },
   source: { instagram: 'Instagram', recomendacion: 'Recomendación', google: 'Google', muestra: 'Muestra', otro: 'Otro' },
 };
 

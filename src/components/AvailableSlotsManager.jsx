@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { overlapsLunch } from '../utils/businessRules.js';
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
 import { appConfirm } from '../utils/dialogs.js';
 import { CLASS_TYPES, mapClassTypeToSpanish } from '../utils/classHelpers.js';
@@ -50,6 +51,7 @@ export function AvailableSlotsManager({ db, appId, onClose }) {
   const handleAdd = async (e) => {
     e.preventDefault();
     if (!form.date) return;
+    if (overlapsLunch(form.startTime, form.duration)) { await appConfirm('De 13 a 14 es el horario de almuerzo: no se ofrecen turnos ahí. Elegí otro horario.'); return; }
     setSaving(true);
     try {
       await addDoc(collection(db, `artifacts/${appId}/availableSlots`), {
@@ -149,7 +151,7 @@ export function AvailableSlotsManager({ db, appId, onClose }) {
                   {proximos.map(slot => (
                     <div key={slot.id} className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${slot.isActive ? 'bg-white border-gray-200' : 'bg-gray-50 border-gray-100 opacity-60'}`}>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-bold text-gray-900 capitalize">{fmtLong(slot.date)} · {slot.startTime} hs</p>
+                        <p className="text-sm font-bold text-gray-900 capitalize">{fmtLong(slot.date)} · {slot.startTime} hs{overlapsLunch(slot.startTime, slot.duration) ? ' · oculto (almuerzo)' : ''}</p>
                         <p className="text-xs text-gray-400 mt-0.5">{slot.duration} min · {slot.classType === 'individual' ? '👤 Individual' : `👥 ${mapClassTypeToSpanish(slot.classType)}`}</p>
                       </div>
                       <button onClick={() => toggleActive(slot)}
@@ -172,7 +174,7 @@ export function AvailableSlotsManager({ db, appId, onClose }) {
                     {pasados.map(slot => (
                       <div key={slot.id} className="flex items-center gap-3 p-3 rounded-xl border border-gray-100 bg-gray-50 opacity-60">
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-bold text-gray-600 capitalize">{fmtLong(slot.date)} · {slot.startTime} hs</p>
+                          <p className="text-sm font-bold text-gray-600 capitalize">{fmtLong(slot.date)} · {slot.startTime} hs{overlapsLunch(slot.startTime, slot.duration) ? ' · oculto (almuerzo)' : ''}</p>
                           <p className="text-xs text-gray-400 mt-0.5">{slot.duration} min · {slot.classType === 'individual' ? '👤 Individual' : `👥 ${mapClassTypeToSpanish(slot.classType)}`}</p>
                         </div>
                         <button onClick={() => handleDelete(slot)} className="text-gray-300 hover:text-red-500 transition p-1">

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { overlapsLunch } from '../utils/businessRules.js';
 import { collection, doc, query, where, addDoc, onSnapshot } from 'firebase/firestore';
 import { formatMoneyAr } from '../utils/money.js';
 import { mapClassTypeToSpanish } from '../utils/classHelpers.js';
@@ -810,7 +811,7 @@ export function InscripcionPage({ db, appId }) {
     if (!db || !appId) return;
     const u = onSnapshot(
       query(collection(db,`artifacts/${appId}/availableSlots`), where('isActive','==',true)),
-      s => setSlots(s.docs.map(d=>({id:d.id,...d.data()}))), ()=>{}
+      s => setSlots(s.docs.map(d=>({id:d.id,...d.data()})).filter(x => !overlapsLunch(x.startTime, x.duration))), ()=>{}
     );
     return u;
   }, [db, appId]);
