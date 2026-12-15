@@ -1,4 +1,5 @@
 ﻿import React, { useState, useMemo } from 'react';
+import { isPaidPayment, isPaidSingleClass, singleClassAmount } from '../utils/finance.js';
 import { exportFinanceListPDF, exportResumenMensualPDF } from './PortalAlumnoComponents.jsx';
 import { Modal, ModalHeader } from './Modal.jsx';
 import { AddExtraIncomeForm, ManageExpenseCategoriesModal, AddExpenseForm } from './FinancialForms.jsx';
@@ -12,7 +13,18 @@ import { parseMoneyAr } from '../utils/money.js';
 import { formatDateToDDMMYYYY } from '../utils/classHelpers.js';
 import { doc, deleteDoc } from 'firebase/firestore';
 
-export const FinancialManagementModal = ({ isOpen, onClose, allPayments, extraIncomes, expenses, students, db, userId, appId, showMessage, expenseCategories }) => {
+export const FinancialManagementModal = ({ isOpen, onClose, allPayments, extraIncomes, expenses, students, db, userId, appId, showMessage, expenseCategories, scheduledClasses = [] }) => {
+    // Ingresos con el criterio único de utils/finance.js: abonos pagados (sin
+    // condonaciones) + clases sueltas pagas (antes no aparecían acá porque su
+    // cobro vive en la clase) + ingresos extra. Acá se agrupa por fecha de pago.
+    const incomeItems = useMemo(() => [
+        ...(allPayments || []).filter(isPaidPayment).map(p => ({ ...p, paymentDate: p.paymentDate || p.paidAt })),
+        ...(scheduledClasses || []).filter(isPaidSingleClass).map(c => ({
+            id: c.id, studentId: c.studentId, studentName: c.studentName, amount: singleClassAmount(c),
+            paymentDate: c.paidAt || c.classDate, description: 'Clase suelta', paymentMethod: 'single_class',
+        })),
+        ...(extraIncomes || []),
+    ], [allPayments, scheduledClasses, extraIncomes]);
     const [activeTab, setActiveTab] = useState('ingresos');
     const [selectedMonthFilter, setSelectedMonthFilter] = useState('all');
     const [availableMonthOptions, setAvailableMonthOptions] = useState([]);
@@ -43,7 +55,7 @@ const [showPercentageCalculator, setShowPercentageCalculator] = useState(false);
 
     useEffect(() => {
         const monthsSet = new Set();
-        [...allPayments, ...extraIncomes, ...expenses].forEach(item => {
+        [...incomeItems, ...expenses].forEach(item => {
             const ymd = normalizeYMD(item.paymentDate || item.date);
             if (ymd) monthsSet.add(ymd.slice(0, 7));
         });
@@ -55,7 +67,7 @@ const [showPercentageCalculator, setShowPercentageCalculator] = useState(false);
             options.push({ value: monthKey, label: date.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }) });
         });
         setAvailableMonthOptions(options);
-    }, [allPayments, extraIncomes, expenses]);
+    }, [incomeItems, expenses]);
 
     const processFinancialData = (items, filterMonthKey, type, sortMode) => {
         const dataByMonth = {};
@@ -116,7 +128,7 @@ const [showPercentageCalculator, setShowPercentageCalculator] = useState(false);
         });
     };
 
-    const incomeData = useMemo(() => processFinancialData([...allPayments, ...extraIncomes], selectedMonthFilter, 'income', sortBy), [allPayments, extraIncomes, selectedMonthFilter, searchText, dateFrom, dateTo, sortBy]);
+    const incomeData = useMemo(() => processFinancialData(incomeItems, selectedMonthFilter, 'income', sortBy), [incomeItems, selectedMonthFilter, searchText, dateFrom, dateTo, sortBy]);
     const expenseData = useMemo(() => processFinancialData(expenses, selectedMonthFilter, 'expense', sortBy), [expenses, selectedMonthFilter, searchText, dateFrom, dateTo, sortBy]);
 
     // ── % de aumento mes a mes por categoría de gasto ──────────────────────
@@ -183,6 +195,7 @@ const [showPercentageCalculator, setShowPercentageCalculator] = useState(false);
     const confirmDeleteFinancialRecord = async () => {
         if (!userId || !selectedFinancialRecordToDelete) return;
         const { id, type } = selectedFinancialRecordToDelete;
+        if (type === 'single_class') { setShowConfirmDeleteFinancialRecordModal(false); return; }
         let collectionName = type === 'extra_income' ? 'extraIncomes' : type === 'expense' ? 'expenses' : 'payments';
         try {
             await deleteDoc(doc(db, `artifacts/${appId}/${collectionName}`, id));
@@ -293,12 +306,12 @@ const [showPercentageCalculator, setShowPercentageCalculator] = useState(false);
                                                 <span className={`font-semibold ${isExpense ? 'text-rose-600' : 'text-emerald-600'}`}>
                                                     {formatMoneyAr(record.data.amount)}
                                                 </span>
-                                                <button
+                                                {record.type !== 'single_class' && <button
                                                     onClick={() => handleDeleteFinancialRecordClick({ id: record.id, type: record.type })}
                                                     className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 transition-opacity p-0.5"
                                                 >
                                                     <IconTrash />
-                                                </button>
+                                                </button>}
                                             </div>
                                         </div>
                                     ))}

@@ -6,6 +6,7 @@ import { AuthGate } from './components/AuthComponents.jsx';
 import { DialogHost } from './components/DialogHost.jsx';
 import { PrivacyProvider } from './context/PrivacyContext.jsx';
 import { lazyWithRetry } from './utils/lazyWithRetry.js';
+import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 
 // Cada ruta es su propia pantalla (admin, portal de alumno, inscripción,
 // lencería, finanzas, escaneo...) y antes se importaban todas de una, así
@@ -143,7 +144,7 @@ export default function App() {
 
   return (
     <>
-      <Suspense fallback={<RouteLoading />}>{content}</Suspense>
+      <ErrorBoundary><Suspense fallback={<RouteLoading />}>{content}</Suspense></ErrorBoundary>
       <DialogHost />
     </>
   );

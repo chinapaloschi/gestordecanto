@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { paidByPeriodMonth } from '../utils/finance.js';
+import { ErrorLogBanner } from './ErrorLogPanel.jsx';
 import { collection as fsCollection, collectionGroup, query, where, getDocs, doc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { formatMoneyAr } from '../utils/money.js';
@@ -597,16 +599,9 @@ export function TodayDashboard({
     const nm = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
     const paidBy = {}, pendBy = {};
     const add = (obj, ym, v) => { if (ym && v > 0) obj[ym] = (obj[ym] || 0) + v; };
-    (allPayments || []).forEach(p => {
-      const amt = Number(p.amount) || 0;
-      if (amt <= 0 || !p.paidAt) return;
-      add(paidBy, ymOf(p.periodStartDate) || ymOf(p.classDate) || ymOf(p.paidAt), amt);
-    });
-    // Clases sueltas: el cobro se guarda en la propia clase (no en payments).
-    (scheduledClasses || []).forEach(c => {
-      if (c.scheduleType !== 'single' || !c.isPaid || c.status === 'cancelled') return;
-      add(paidBy, ymOf(c.classDate), Number(c.paidAmount ?? c.price) || 0);
-    });
+    // Cobrado por mes del período: criterio único en utils/finance.js
+    // (sin condonaciones; abonos + clases sueltas).
+    Object.assign(paidBy, paidByPeriodMonth(allPayments || [], scheduledClasses || []));
     const overdueMap = new Map();
     (studentsWithStats || []).filter(s => !s.isArchived).forEach(s => {
       (s.unpaidItems || []).forEach(it => {
@@ -695,7 +690,8 @@ export function TodayDashboard({
         <div className="px-4 pb-4 space-y-4 border-t border-gray-50">
 
           {/* Asistencia sin marcar (hoy + atrasadas) — lo más urgente, arriba de todo */}
-          <div className="pt-3">
+          <div className="pt-3 space-y-3">
+            <ErrorLogBanner db={db} appId={appId} students={studentsWithStats} />
             <UnmarkedAttendanceBanner
               scheduledClasses={scheduledClasses}
               students={studentsWithStats}

@@ -31,13 +31,33 @@ function getClassDatesInPeriod(dayOfWeek, nextPeriodLabel) {
   } catch { return []; }
 }
 
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const ymToLabel = (ym) => { const [y, m] = ym.split('-').map(Number); const l = `${MESES[m - 1]} de ${y}`; return l.charAt(0).toUpperCase() + l.slice(1); };
+const labelToYm = (label) => {
+  const parts = (label || '').toLowerCase().split(' de ');
+  const m = MESES.indexOf((parts[0] || '').trim()); const y = parseInt(parts[1], 10);
+  return m >= 0 && y ? `${y}-${String(m + 1).padStart(2, '0')}` : '';
+};
+const addMonths = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const thisYm = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+
 function countClassesInPeriod(dayOfWeek, nextPeriodLabel) {
   const dates = getClassDatesInPeriod(dayOfWeek, nextPeriodLabel);
   return dates.length > 0 ? dates.length : null;
 }
 
 // Una card de renovación por paquete
-const RenewalCard = ({ pkg, index, onRenew, onDelete, pricing }) => {
+const RenewalCard = ({ pkg, index, onRenew, onDelete, pricing, existingPeriods = [] }) => {
+  // Mes a generar: antes era siempre "el mes siguiente al último abono", y si
+  // el alumno había salteado un mes se generaba el que no correspondía. Ahora
+  // se elige; por defecto el sugerido, salvo que ya haya pasado (entonces el
+  // mes actual).
+  const suggestedYm = labelToYm(pkg.nextPeriodLabel) || thisYm();
+  const [targetYm, setTargetYm] = useState(() => (suggestedYm < thisYm() ? thisYm() : suggestedYm));
+  const monthOptions = [...new Set([suggestedYm, thisYm(), addMonths(thisYm(), 1), addMonths(thisYm(), 2)])].sort();
+  const slotKey = `${pkg.dayOfWeek}|${pkg.startTime}`;
+  const alreadyHas = existingPeriods.includes(`${targetYm}|${slotKey}`);
+  const periodLabel = ymToLabel(targetYm);
   const prevAmount      = pkg.baseAmount || pkg.amount || 0;
   const tariff           = getTariff(pricing, pkg.classType, pkg.duration);
   const [newAmount, setNewAmount]   = useState(pkg.amount || 0);
@@ -58,15 +78,17 @@ const RenewalCard = ({ pkg, index, onRenew, onDelete, pricing }) => {
 
   const diff     = newAmount - prevAmount;
   const diffPct  = prevAmount > 0 ? ((diff / prevAmount) * 100).toFixed(0) : 0;
-  const classDates  = getClassDatesInPeriod(pkg.dayOfWeek, pkg.nextPeriodLabel);
+  // En el mes en curso solo se generan las clases de hoy en adelante.
+  const isCurrentMonth = targetYm === thisYm();
+  const classDates  = getClassDatesInPeriod(pkg.dayOfWeek, periodLabel).filter(d => !isCurrentMonth || d >= new Date().getDate());
   const classCount  = classDates.length > 0 ? classDates.length : null;
   const dayLabel    = daysOfWeekFull.find(d => d.value === pkg.dayOfWeek)?.label || '';
-  const monthShort  = (pkg.nextPeriodLabel || '').split(' de ')[0];
+  const monthShort  = periodLabel.split(' de ')[0];
 
   const handleConfirm = async () => {
     setConfirming(true);
     try {
-      await onRenew(pkg, totalToCharge, payMethod);
+      await onRenew(pkg, totalToCharge, payMethod, targetYm);
     } finally {
       setConfirming(false);
     }
@@ -88,8 +110,17 @@ const RenewalCard = ({ pkg, index, onRenew, onDelete, pricing }) => {
               {mapClassTypeToSpanish(pkg.classType)} · {dayLabel} {pkg.startTime}
             </p>
             <p className="text-violet-200 text-xs mt-0.5">
-              Próximo período: <strong className="text-white">{pkg.nextPeriodLabel}</strong>
+              Mes a generar:{' '}
+              <select value={targetYm} onChange={(e) => setTargetYm(e.target.value)}
+                className="ml-1 rounded-lg bg-white/20 text-white font-bold text-xs px-1.5 py-0.5 border border-white/30 focus:outline-none">
+                {monthOptions.map(ym => <option key={ym} value={ym} className="text-gray-900">{ymToLabel(ym)}{ym === suggestedYm ? ' (sigue al último)' : ''}{ym === thisYm() ? ' (este mes)' : ''}</option>)}
+              </select>
             </p>
+            {suggestedYm < thisYm() && targetYm !== suggestedYm && (
+              <p className="text-[10px] text-violet-100 mt-1">El último abono termina antes de {ymToLabel(suggestedYm).split(' de ')[0]}: te propongo este mes.</p>
+            )}
+            {isCurrentMonth && <p className="text-[10px] text-violet-100 mt-1">Mes en curso: solo se agendan las clases desde hoy. Ajustá el monto si corresponde.</p>}
+            {alreadyHas && <p className="text-[11px] font-semibold text-amber-200 mt-1">⚠️ Ya tiene un abono cargado en este horario para {periodLabel}.</p>}
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             {classCount && (
@@ -245,7 +276,7 @@ export const RenewSubscriptionModal = ({ isOpen, onClose, renewalData, onRenew, 
   if (!isOpen || !renewalData) return null;
   const { student, packages } = renewalData;
 
-  const handleRenew = (pkg, amount, payMethod) => onRenew(student, pkg, amount, payMethod);
+  const handleRenew = (pkg, amount, payMethod, targetYm) => onRenew(student, pkg, amount, payMethod, targetYm);
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="md">
@@ -272,7 +303,7 @@ export const RenewSubscriptionModal = ({ isOpen, onClose, renewalData, onRenew, 
         <div className="flex-grow overflow-y-auto p-4 space-y-4 bg-gray-50">
           {packages.length > 0 ? (
             packages.map((pkg, index) => (
-              <RenewalCard key={`${pkg.classType}-${pkg.dayOfWeek}-${pkg.startTime}`} pkg={pkg} index={index} onRenew={handleRenew} onDelete={onDeletePackage} pricing={pricing} />
+              <RenewalCard key={`${pkg.classType}-${pkg.dayOfWeek}-${pkg.startTime}`} pkg={pkg} index={index} onRenew={handleRenew} onDelete={onDeletePackage} pricing={pricing} existingPeriods={renewalData.existingPeriods || []} />
             ))
           ) : (
             <div className="text-center py-10 text-gray-500">

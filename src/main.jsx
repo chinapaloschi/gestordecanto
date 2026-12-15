@@ -3,6 +3,9 @@ import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './index.css'
 import './scanner.css'
+import { installGlobalErrorHandlers } from './utils/errorLog.js'
+
+installGlobalErrorHandlers()
 
 // Importamos la función original para registrar el SW público
 import { registerPublicSW as registerSwPublic } from './registerPublicSW.js'

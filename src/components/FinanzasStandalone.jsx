@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { collection as fsCollection, onSnapshot } from 'firebase/firestore';
+import { collection as fsCollection, onSnapshot, query, where } from 'firebase/firestore';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { db, auth } from '../firebaseConfig.js';
 import { FinancialManagementModal } from './FinancialManagementModal.jsx';
@@ -15,6 +15,7 @@ export function FinanzasStandalone({ appId }) {
   const [extraIncomes, setExtraIncomes] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [expenseCategories, setExpenseCategories] = useState([]);
+  const [paidSingles, setPaidSingles] = useState([]);
   const [message, setMessage] = useState({ text: '', type: 'info' });
 
   const showMessage = useCallback((text, type = 'info') => {
@@ -47,6 +48,10 @@ export function FinanzasStandalone({ appId }) {
         showMessage(`Error al cargar ${name}: ${error.message}`, 'error');
       });
     });
+    // Clases sueltas pagas: su cobro vive en la clase, no en payments.
+    unsubscribers.push(onSnapshot(query(fsCollection(db, `artifacts/${appId}/scheduledClasses`), where('scheduleType', '==', 'single'), where('isPaid', '==', true)),
+      (snap) => setPaidSingles(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+      (error) => console.error('Error al obtener clases sueltas:', error)));
     return () => unsubscribers.forEach(unsub => unsub());
   }, [appId, showMessage]);
 
@@ -82,6 +87,7 @@ export function FinanzasStandalone({ appId }) {
         appId={appId}
         showMessage={showMessage}
         expenseCategories={expenseCategories}
+        scheduledClasses={paidSingles}
       />
     </div>
   );

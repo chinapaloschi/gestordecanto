@@ -2,6 +2,7 @@
 // todo con lo que el admin ya tiene cargado (alumnos, clases y pagos), más
 // las respuestas de la inscripción activa para el mapa.
 import React from 'react';
+import { paidByPeriodMonth } from '../utils/finance.js';
 import { collection as fsCollection, onSnapshot, query, where } from 'firebase/firestore';
 import { Modal, ModalHeader } from './Modal.jsx';
 import { getClassTypeInfo, normalizeClassType, isSharedClassType } from '../utils/classHelpers.js';
@@ -219,12 +220,11 @@ export const EstadisticasModal = ({ isOpen, onClose, students = [], scheduledCla
     const keys = new Set(months.map(m => m.k));
     const paid = {}, classesN = {}, pres = {}, abs = {}, activeSets = {}, altas = {};
     const add = (o, k, v) => { if (keys.has(k)) o[k] = (o[k] || 0) + v; };
-    (allPayments || []).forEach(p => { const amt = Number(p.amount) || 0; if (amt > 0 && p.paidAt) add(paid, ymOf(p.periodStartDate) || ymOf(p.classDate) || ymOf(p.paidAt), amt); });
+    Object.entries(paidByPeriodMonth(allPayments || [], scheduledClasses || [])).forEach(([k, v]) => add(paid, k, v));
     const today = getLocalToday();
     (scheduledClasses || []).forEach(c => {
       if (!c?.classDate || c.status === 'cancelled') return;
       const ym = c.classDate.slice(0, 7);
-      if (c.scheduleType === 'single' && c.isPaid) add(paid, ym, Number(c.paidAmount ?? c.price) || 0);
       if (!keys.has(ym) || c.classDate > today) return;
       add(classesN, ym, 1);
       if (isPresent(c.attendanceStatus)) add(pres, ym, 1);

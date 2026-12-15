@@ -1,4 +1,5 @@
 ﻿import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { computeStudentDebt } from '../utils/finance.js';
 
 import { collection as fsCollection, collectionGroup, doc, getDoc, getDocs, addDoc as fsAddDoc, updateDoc, deleteDoc, query, where, orderBy, onSnapshot, writeBatch, serverTimestamp, getFirestore, limit, deleteField } from 'firebase/firestore';
 
@@ -1168,16 +1169,11 @@ const studentsWithStats = React.useMemo(() => {
         const studentClasses  = classesByStudent[student.id]  || [];
         const studentPayments = paymentsByStudent[student.id] || [];
 
-        const studentUnpaidSingleClasses   = studentClasses.filter(cls => !cls.isPaid && cls.scheduleType === 'single');
-        const studentUnpaidMonthlyPackages = studentPayments.filter(mp => !mp.isPaidForPackage && mp.paymentMethod === 'monthly_package_payment');
-        const studentUnpaidFlexCredits     = studentPayments
-            .filter(mp => mp.paymentMethod === 'abono_flexible' && mp.isPaidForPackage === false)
-            .map(p => {
-                const total = p.amount || 0;
-                const montoPorClase = p.montoPorClase || (p.clasesTotal ? Math.round(total / p.clasesTotal) : total);
-                return { ...p, amount: Math.max(total - (p.clasesPagadas || 0) * montoPorClase, 0) };
-            })
-            .filter(p => p.amount > 0);
+        // Deuda: criterio único en utils/finance.js (con tests).
+        const debt = computeStudentDebt({ classes: studentClasses, payments: studentPayments, todayYmd: todayStr, surcharge: sumWithSurcharge });
+        const studentUnpaidSingleClasses   = debt.unpaidSingles;
+        const studentUnpaidMonthlyPackages = debt.unpaidPackages;
+        const studentUnpaidFlexCredits     = debt.unpaidFlex;
 
         // Crédito flexible — calculado aquí para evitar onSnapshot por tarjeta
         const flexPayments = studentPayments.filter(p => p.paymentMethod === 'abono_flexible');
@@ -1188,26 +1184,9 @@ const studentsWithStats = React.useMemo(() => {
             if (fTotal > 0) flexCredit = { remaining: fTotal - fUsed, total: fTotal };
         }
 
-        const unpaidItems = [
-            ...studentUnpaidMonthlyPackages.map(p => ({ type: 'package', ...p })),
-            ...studentUnpaidSingleClasses.map(c => ({ type: 'class', ...c })),
-            ...studentUnpaidFlexCredits.map(p => ({ type: 'flex_credit', ...p })),
-        ].sort((a, b) => (a.classDate || a.periodStartDate).localeCompare(b.classDate || b.periodStartDate));
-
-        // Deuda = lo de este mes y meses anteriores. Lo ya cargado para meses
-        // que todavía no empezaron (ej. el abono de diciembre cargado a fin de
-        // noviembre) se puede cobrar igual, pero no cuenta como deuda.
-        const curYM = String(todayStr).slice(0, 7);
-        const itemYM = (it) => String(it.classDate || it.periodStartDate || '').slice(0, 7);
-        const dueItems = unpaidItems.filter(it => { const m = itemYM(it); return !m || m <= curYM; });
-        const upcomingBalance = unpaidItems.filter(it => !dueItems.includes(it)).reduce((sum, item) => sum + (item.amount || item.price || 0), 0);
-        const pendingBalance = dueItems.reduce((sum, item) => sum + (item.amount || item.price || 0), 0);
-        const { total: pendingBalanceWithSurcharge, anyApplied: aplicaRecargoGeneral } = sumWithSurcharge(
-            dueItems,
-            item => item.amount || item.price || 0,
-            item => item.periodStartDate || item.classDate,
-            hoy
-        );
+        const { unpaidItems, dueItems, upcomingBalance, pendingBalance } = debt;
+        const pendingBalanceWithSurcharge = debt.pendingBalanceWithSurcharge;
+        const aplicaRecargoGeneral = debt.surchargeApplies;
 
         const totalPaidUnconsumedClasses = studentClasses.filter(cls =>
             cls.isPaid && !cls.attendanceStatus && (cls.status === 'scheduled' || cls.status === undefined)
@@ -1517,7 +1496,10 @@ const handleOpenRenewSubscriptionModal = async (student) => {
              return (a.startTime || '').localeCompare(b.startTime || '');
         });
 
-        setRenewalData({ student, packages: packagesToRenew });
+        const existingPeriods = allPaymentsForStudent
+            .filter(p => p.paymentMethod === 'monthly_package_payment' && p.periodStartDate)
+            .map(p => `${String(p.periodStartDate).slice(0, 7)}|${p.dayOfWeek}|${p.startTime}`);
+        setRenewalData({ student, packages: packagesToRenew, existingPeriods });
         setShowRenewSubscriptionModal(true);
 
     } catch (e) {
@@ -1550,7 +1532,7 @@ const handleDeleteRenewalPackage = async (student, pkg) => {
     }
 };
 
-const handleRenewSelectedSubscription = async (student, packageToRenew, newAmount, expectedPaymentMethod) => {
+const handleRenewSelectedSubscription = async (student, packageToRenew, newAmount, expectedPaymentMethod, targetYm) => {
     // El abono nuevo se crea con un ID aleatorio (doc() sin id) -- si esta
     // función se dispara dos veces (doble tap, o el modal tarda un render en
     // cerrarse de verdad) se generan dos abonos y dos series de clases
@@ -1565,9 +1547,11 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
     // fecha de la última clase real del abono, no necesariamente el último
     // día del mes), así que sumarle unos pocos días puede no cruzar al mes
     // que sigue.
+    // Si en el modal se eligió el mes (targetYm 'AAAA-MM'), se usa ese.
     const lastPeriodEndDate = new Date(packageToRenew.periodEndDate + 'T12:00:00');
-    const actualMonth = (lastPeriodEndDate.getMonth() + 1) % 12;
-    const actualYear = lastPeriodEndDate.getMonth() === 11 ? lastPeriodEndDate.getFullYear() + 1 : lastPeriodEndDate.getFullYear();
+    const [tY, tM] = /^\d{4}-\d{2}$/.test(targetYm || '') ? targetYm.split('-').map(Number) : [0, 0];
+    const actualMonth = tY ? tM - 1 : (lastPeriodEndDate.getMonth() + 1) % 12;
+    const actualYear = tY ? tY : (lastPeriodEndDate.getMonth() === 11 ? lastPeriodEndDate.getFullYear() + 1 : lastPeriodEndDate.getFullYear());
     const nextMonthDate = new Date(actualYear, actualMonth, 1);
 
     const { classType, dayOfWeek, startTime, duration, topicLink } = packageToRenew;
@@ -1586,6 +1570,8 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
             const date = new Date(actualYear, actualMonth, d);
             if (date.getDay() === parseInt(dayOfWeek)) {
                const formattedDate = toLocalYYYYMMDD(date);
+               // Renovando el mes en curso: no se generan clases en días que ya pasaron.
+               if (formattedDate < getLocalToday()) continue;
 
                 // Antes Renovar generaba la clase igual sin mirar esto — a
                 // diferencia del formulario de creación manual, que ya hacía
@@ -2085,7 +2071,7 @@ const handleRenewSelectedSubscription = async (student, packageToRenew, newAmoun
 
             <AudioTransposeModal isOpen={showTransposeModal} onClose={() => setShowTransposeModal(false)} />
 
-            <FinancialManagementModal isOpen={showFinancialManagementModal} onClose={() => setShowFinancialManagementModal(false)} allPayments={allPayments} extraIncomes={extraIncomes} expenses={expenses} students={students} db={db} userId={userId} appId={appId} showMessage={showMessage} expenseCategories={expenseCategories} />
+            <FinancialManagementModal isOpen={showFinancialManagementModal} onClose={() => setShowFinancialManagementModal(false)} allPayments={allPayments} extraIncomes={extraIncomes} expenses={expenses} students={students} db={db} userId={userId} appId={appId} showMessage={showMessage} expenseCategories={expenseCategories} scheduledClasses={scheduledClasses} />
 
             <React.Suspense fallback={null}>
               <Modal size="xl" isOpen={showBlockDaysModal} onClose={() => setShowBlockDaysModal(false)}><BlockDaysModal db={db} userId={userId} appId={appId} showMessage={showMessage} onClose={() => setShowBlockDaysModal(false)} blockedSlots={blockedSlots} scheduledClasses={scheduledClasses} /></Modal>

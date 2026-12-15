@@ -42,7 +42,7 @@ service cloud.firestore {
         'adminTokens', 'reminderLog', 'loginAttempts',
         'fixedPayments', 'fixedPaymentSettings', 'fixedPaymentReminderLog',
         'scanAccess', 'studentPins', 'secureLogins', 'trialRequests',
-        'legacyPaymentsArchive', 'paymentReminderLog',
+        'legacyPaymentsArchive', 'paymentReminderLog', 'errorLog',
         'students', 'payments', 'scheduledClasses', 'studentMessages',
         'studentTickets', 'studentMedia', 'users',
         'pinIndex', 'attendance'
@@ -437,6 +437,19 @@ service cloud.firestore {
     }
     // Anotados del formulario público: los escribe solo la función
     // submitPublicSignup (Admin SDK); el staff los lee y los actualiza.
+    // Registro de errores de la app (utils/errorLog.js): cualquiera con
+    // sesión (staff o alumno) puede dejar uno, con campos y tamaños fijos;
+    // solo el staff los lee y los borra.
+    match /artifacts/{appId}/errorLog/{id} {
+      allow read, delete: if isStaff();
+      allow update: if false;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['message', 'stack', 'where', 'route', 'uid', 'email', 'ua', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.message is string && request.resource.data.message.size() <= 300
+        && request.resource.data.stack.size() <= 1500
+        && request.resource.data.at == request.time;
+    }
     match /artifacts/{appId}/enrollments/{cycle}/public/{id} {
       allow read, update, delete: if isStaff();
       allow create: if false;
