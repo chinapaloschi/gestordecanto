@@ -19,6 +19,7 @@ import { buildWhatsappLink, isValidArgWhatsappNumber } from '../utils/whatsapp.j
 import { appConfirm, appPrompt } from '../utils/dialogs.js';
 import { getLocalToday } from '../utils/dateHelpers.js';
 import { auth } from '../firebaseConfig.js';
+import { Horarios2027Panel } from './AdminInsights.jsx';
 
 const cfgPath = (appId, cycle) => `artifacts/${appId}/enrollments/${cycle}`;
 const respPath = (appId, cycle, sid) => `artifacts/${appId}/enrollments/${cycle}/students/${sid}`;
@@ -575,10 +576,14 @@ export const EnrollmentAdminModal = ({ isOpen, onClose, db, appId, userId, stude
 
         {cfg && (
           <div className="flex gap-1 p-1 rounded-xl bg-gray-100 w-fit">
-            {[['alumnos', `Alumnos actuales (${rows.length})`], ['publico', `Público (${pub.filter(p => p.status !== 'descartado' && !p.test).length})`]].map(([k, l]) => (
+            {[['alumnos', `Alumnos actuales (${rows.length})`], ['publico', `Público (${pub.filter(p => p.status !== 'descartado' && !p.test).length})`], ['horarios', `Horarios ${cycle}`]].map(([k, l]) => (
               <button key={k} onClick={() => setTab(k)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${tab === k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'}`}>{l}</button>
             ))}
           </div>
+        )}
+
+        {cfg && tab === 'horarios' && (
+          <Horarios2027Panel students={students} scheduledClasses={scheduledClasses} rows={rows} pub={pub} />
         )}
 
         {cfg && tab === 'publico' && (
