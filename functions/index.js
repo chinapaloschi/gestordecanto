@@ -11,16 +11,27 @@
 // API "1st gen" (v1). Desde firebase-functions 7 se importa desde /v1; el
 // comportamiento de todas las funciones es el mismo de siempre.
 const functions = require("firebase-functions/v1");
-const admin = require("firebase-admin");
+// firebase-admin 14 ya no trae la forma "admin.firestore()" / "admin.messaging()"
+// que usa todo este archivo. Este adaptador la arma con la API nueva, así el
+// resto del código queda igual.
+const { initializeApp, getApp } = require("firebase-admin/app");
+const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
+const { getMessaging } = require("firebase-admin/messaging");
+const { getStorage } = require("firebase-admin/storage");
+const { getAuth } = require("firebase-admin/auth");
+const { v1: firestoreV1 } = require("@google-cloud/firestore");
+const admin = {
+  initializeApp, app: getApp,
+  firestore: Object.assign(() => getFirestore(), { FieldValue, Timestamp, v1: firestoreV1 }),
+  messaging: () => getMessaging(),
+  storage: () => getStorage(),
+  auth: () => getAuth(),
+};
 admin.initializeApp();
 
 const TZ = "America/Argentina/Buenos_Aires";
-const ALLOWED_EMAILS = new Set([
-  // Correos con permiso para "reindexPins"
-  "sandrupaloschi@gmail.com",
-  "gracielamargheritis8@gmail.com",
-  "javicampa010@gmail.com",
-]);
+// Emails de staff: única lista en functions/staff.json (la usa también la app).
+const ALLOWED_EMAILS = new Set(require("./staff.json").emails);
 
 function todayKey() {
   const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year:"numeric", month:"2-digit", day:"2-digit" });
@@ -1336,6 +1347,20 @@ exports.scheduledFirestoreBackup = functions
     try {
       const [op] = await client.exportDocuments({ name, outputUriPrefix, collectionIds: [] });
       console.log(`[Backup] Exportación iniciada: ${op.name} → ${outputUriPrefix}`);
+      // Borrar los backups de más de 60 días (uno por día; si no, crece sin límite).
+      try {
+        const bucket = admin.storage().bucket(`${projectId}.firebasestorage.app`);
+        const [, , resp] = await bucket.getFiles({ prefix: "backups-firestore/", delimiter: "/", autoPaginate: false });
+        const cut = new Date(Date.now() - 60 * 864e5);
+        const cutKey = fmt.format(cut);
+        for (const prefix of (resp && resp.prefixes) || []) {
+          const key = prefix.replace("backups-firestore/", "").replace("/", "");
+          if (/^\d{4}-\d{2}-\d{2}$/.test(key) && key < cutKey) {
+            await bucket.deleteFiles({ prefix });
+            console.log(`[Backup] Borrado backup viejo ${prefix}`);
+          }
+        }
+      } catch (e) { console.error("[Backup] No se pudieron borrar backups viejos:", e.message); }
       await admin.firestore().doc(`artifacts/${DEFAULT_APP_ID}/settings/lastBackup`).set({
         at: admin.firestore.FieldValue.serverTimestamp(), path: outputUriPrefix, ok: true,
       }, { merge: true });

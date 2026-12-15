@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { paidByPeriodMonth } from '../utils/finance.js';
-import { ErrorLogBanner } from './ErrorLogPanel.jsx';
+import { ErrorLogBanner, BackupStatusBanner } from './ErrorLogPanel.jsx';
 import { collection as fsCollection, collectionGroup, query, where, getDocs, doc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { isPresent, isAbsent } from '../utils/studentHelpers.js';
 import { formatMoneyAr } from '../utils/money.js';
@@ -692,6 +692,7 @@ export function TodayDashboard({
           {/* Asistencia sin marcar (hoy + atrasadas) — lo más urgente, arriba de todo */}
           <div className="pt-3 space-y-3">
             <ErrorLogBanner db={db} appId={appId} students={studentsWithStats} />
+            <BackupStatusBanner db={db} appId={appId} />
             <UnmarkedAttendanceBanner
               scheduledClasses={scheduledClasses}
               students={studentsWithStats}

@@ -84,3 +84,28 @@ export function ErrorLogBanner({ db, appId, students = [] }) {
     </>
   );
 }
+
+// Aviso si el backup automático de la noche falló o hace más de 2 días que
+// no corre (lee settings/lastBackup, que escribe la función de backup).
+export function BackupStatusBanner({ db, appId }) {
+  const [info, setInfo] = React.useState(undefined);
+  React.useEffect(() => {
+    if (!db || !appId) return;
+    return onSnapshot(doc(db, `artifacts/${appId}/settings/lastBackup`), (s) => setInfo(s.exists() ? s.data() : null), () => setInfo(undefined));
+  }, [db, appId]);
+  if (info === undefined) return null;
+  const at = toDate(info?.at);
+  const hours = at ? (Date.now() - at.getTime()) / 36e5 : Infinity;
+  const failed = info && info.ok === false;
+  if (!failed && hours < 50) return null;
+  return (
+    <div className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2.5">
+      <span className="text-lg">💾</span>
+      <p className="flex-1 text-sm text-rose-900">
+        {failed
+          ? <><b>El backup de la noche falló</b> ({fmt(at)}): {String(info.error || '').slice(0, 120)}. Avisale a Javier.</>
+          : <><b>El backup automático no corre {at ? `desde el ${fmt(at)}` : 'todavía'}.</b> Avisale a Javier.</>}
+      </p>
+    </div>
+  );
+}

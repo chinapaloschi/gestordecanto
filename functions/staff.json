@@ -1,0 +1,8 @@
+{
+  "_comentario": "Única lista de staff (admin). La usan las funciones y la app; npm run check verifica que firestore.rules y storage.rules tengan los mismos emails.",
+  "emails": [
+    "sandrupaloschi@gmail.com",
+    "gracielamargheritis8@gmail.com",
+    "javicampa010@gmail.com"
+  ]
+}

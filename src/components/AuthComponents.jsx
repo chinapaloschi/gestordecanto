@@ -1,4 +1,5 @@
 ﻿import React from 'react';
+import staffList from '../../functions/staff.json';
 import { LoadingScreen } from './LoadingScreen.jsx';
 import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, getRedirectResult } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
@@ -364,11 +365,8 @@ async function refreshApp() {
 
 
 // ======== LOGIN CON GOOGLE + WHITELIST + PANTALLA DE INICIO ========
-export const ALLOWED_EMAILS = new Set([
-  'sandrupaloschi@gmail.com',
-  'gracielamargheritis8@gmail.com',
-  'javicampa010@gmail.com',
-]);
+// Única lista de staff: functions/staff.json (también la usan las funciones).
+export const ALLOWED_EMAILS = new Set(staffList.emails);
 
 const provider = new GoogleAuthProvider();
 // Forzar selección de cuenta en cada login

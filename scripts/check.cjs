@@ -5,6 +5,7 @@ const steps = [
   ['Revisando el código (nombres sin definir, hooks)', 'npx eslint --no-eslintrc -c .eslintrc.check.json --ext .js,.jsx --ignore-pattern "**/*.test.js" src'],
   ['Corriendo los tests', 'npx vitest run'],
   ['Revisando la sintaxis de las funciones', 'node --check functions/index.js'],
+  ['Revisando la lista de staff', 'node scripts/check-staff.cjs'],
 ];
 for (const [title, cmd] of steps) {
   console.log(`\n▶ ${title}…`);
