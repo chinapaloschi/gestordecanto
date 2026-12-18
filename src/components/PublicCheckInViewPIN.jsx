@@ -46,7 +46,6 @@ import { MinimalReceiptUpload, ProfilePictureUploader } from './UploadComponents
 
 import { PublicMessages } from './PublicMessages.jsx';
 import { MassEventsStudentSection } from './MassEvents.jsx';
-import { StudentMuestraCards } from './MuestraMedia.jsx';
 import { useStudentVideos, StudentVideosList, NewVideosCard } from './StudentVideos.jsx';
 import { EnrollmentStudentCard } from './Inscripcion.jsx';
 import { ChromaticTuner } from './PitchPanel.jsx';
@@ -1896,10 +1895,8 @@ const renderCalendarGrid = () => {
 
             return <div className="space-y-3">
 
-              {/* Videos y fotos de la muestra (solo si hay material publicado) */}
+              {/* Aviso de videos / fotos nuevos (pestaña Videos) */}
               <NewVideosCard rows={myVideos} onOpen={(id) => { setActiveTab('videos'); setOpenVideoId(id); try { window.scrollTo({ top: 0 }); } catch {} }} />
-
-              <StudentMuestraCards db={db} appId={appId} studentId={student?.id} preview={!!forcedStudent} />
 
               {/* Inscripción al ciclo siguiente (solo si hay una activa) */}
               <EnrollmentStudentCard db={db} appId={appId} student={student} preview={!!forcedStudent} showToast={(t, k) => showToast(t, k === 'error' ? 'error' : 'success', 3000)} />
