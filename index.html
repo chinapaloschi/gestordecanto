@@ -85,7 +85,7 @@
          (raíz), una vez por sesión. Tocando se saltea. Va acá y no en React
          para que arranque antes de que baje la app; la app carga debajo. -->
     <style>
-      #sp-intro{position:fixed;inset:0;z-index:2147483000;background:radial-gradient(ellipse 85% 70% at 50% 42%,#5c1a30 0%,#2a0c16 55%,#0e0509 100%);overflow:hidden;cursor:pointer;transition:opacity .5s ease;-webkit-tap-highlight-color:transparent}
+      #sp-intro{position:fixed;top:0;left:0;right:0;bottom:0;min-height:100vh;min-height:100lvh;z-index:2147483000;background:radial-gradient(ellipse 85% 70% at 50% 42%,#5c1a30 0%,#2a0c16 55%,#0e0509 100%);overflow:hidden;cursor:pointer;transition:opacity .5s ease;-webkit-tap-highlight-color:transparent}
       #sp-intro.out{opacity:0;pointer-events:none}
       #sp-intro canvas{position:absolute;inset:0;width:100%;height:100%}
       #sp-intro .t{position:absolute;left:0;right:0;text-align:center;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;opacity:0;transform:translateY(14px);transition:opacity .8s cubic-bezier(.2,.7,.3,1),transform .8s cubic-bezier(.2,.7,.3,1);pointer-events:none}
@@ -112,6 +112,13 @@
         root.setAttribute('aria-hidden', 'true');
         root.innerHTML = '<canvas></canvas><div class="ln"></div><div class="t t1">ESTUDIO DE CANTO</div><div class="t t2">Sandra Paloschi</div>';
         (document.body || document.documentElement).appendChild(root);
+        // En el iPhone las zonas de la hora y de abajo muestran el fondo de la
+        // página y el color del tema: los ponemos oscuros mientras dure.
+        var DARK = '#16060c', de = document.documentElement, bd = document.body;
+        var tc = document.querySelector('meta[name="theme-color"]');
+        var prev = { h: de.style.background, b: bd ? bd.style.background : '', t: tc ? tc.getAttribute('content') : null };
+        de.style.background = DARK; if (bd) bd.style.background = DARK; if (tc) tc.setAttribute('content', DARK);
+        var restore = function () { de.style.background = prev.h; if (bd) bd.style.background = prev.b; if (tc && prev.t) tc.setAttribute('content', prev.t); };
         var cv = root.querySelector('canvas'), ctx = cv.getContext('2d');
         var ln = root.querySelector('.ln'), t1 = root.querySelector('.t1'), t2 = root.querySelector('.t2');
         var done = false, raf = 0, t0 = 0;
@@ -120,6 +127,7 @@
           if (done) return; done = true;
           root.style.transitionDuration = fast ? '.25s' : '.5s';
           root.className = 'out';
+          restore();
           setTimeout(function () { cancelAnimationFrame(raf); if (root.parentNode) root.parentNode.removeChild(root); }, fast ? 300 : 600);
         };
         root.addEventListener('click', function () { finish(true); });
