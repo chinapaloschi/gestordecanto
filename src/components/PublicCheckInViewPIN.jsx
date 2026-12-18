@@ -47,6 +47,7 @@ import { MinimalReceiptUpload, ProfilePictureUploader } from './UploadComponents
 import { PublicMessages } from './PublicMessages.jsx';
 import { MassEventsStudentSection } from './MassEvents.jsx';
 import { StudentMuestraCards } from './MuestraMedia.jsx';
+import { useStudentVideos, StudentVideosList, NewVideosCard } from './StudentVideos.jsx';
 import { EnrollmentStudentCard } from './Inscripcion.jsx';
 import { ChromaticTuner } from './PitchPanel.jsx';
 import { StudentTools } from './StudentTools.jsx';
@@ -353,6 +354,11 @@ const [showAttendanceOptions, setShowAttendanceOptions] = useState(false);
   // En "Ver como alumno" se puede alternar para probarlo antes de activarlo.
   const [previewNewLook, setPreviewNewLook] = React.useState(true);
   const newLook = forcedStudent ? previewNewLook : portalRules?.portalV2 === 1;
+  // Videos que el estudio le subió a este alumno (pestaña Videos; solo aparece si tiene alguno).
+  const myVideos = useStudentVideos(db, appId, student?.id, !!forcedStudent);
+  const [openVideoId, setOpenVideoId] = React.useState(null);
+  const VIDEO_TAB = { id: 'videos', label: 'Videos', d: 'M15 10l4.55-2.28A1 1 0 0121 8.62v6.76a1 1 0 01-1.45.9L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z' };
+  const withVideoTab = (tabs) => (myVideos.length ? [...tabs.slice(0, 3), VIDEO_TAB, ...tabs.slice(3)] : tabs);
 
 React.useEffect(() => {
 
@@ -1756,13 +1762,13 @@ const renderCalendarGrid = () => {
 
           {/* Tab bar debajo del header */}
           <div className="bg-white border-b border-gray-100 flex flex-shrink-0">
-            {[
+            {withVideoTab([
               { id: 'inicio',       label: 'Inicio',       d: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
               { id: 'clases',       label: 'Clases',       d: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
               { id: 'pagos',        label: 'Pagos',        d: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
               { id: 'herramientas', label: 'Útiles', d: 'M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z' },
               { id: 'mensajes',     label: 'Mensajes',     d: 'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z' },
-            ].map(tab => (
+            ]).map(tab => (
               <button key={tab.id} onClick={() => setActiveTab(tab.id)}
                 className={`flex-1 flex flex-col items-center gap-0.5 py-2 transition-colors border-b-2 ${activeTab === tab.id ? 'border-rose-500 text-rose-600' : 'border-transparent text-gray-400'}`}>
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={activeTab === tab.id ? 2.5 : 1.8} viewBox="0 0 24 24">
@@ -1891,6 +1897,8 @@ const renderCalendarGrid = () => {
             return <div className="space-y-3">
 
               {/* Videos y fotos de la muestra (solo si hay material publicado) */}
+              <NewVideosCard rows={myVideos} onOpen={(id) => { setActiveTab('videos'); setOpenVideoId(id); try { window.scrollTo({ top: 0 }); } catch {} }} />
+
               <StudentMuestraCards db={db} appId={appId} studentId={student?.id} preview={!!forcedStudent} />
 
               {/* Inscripción al ciclo siguiente (solo si hay una activa) */}
@@ -2217,6 +2225,11 @@ const renderCalendarGrid = () => {
             <SocialMediaLinks />
           </div>}{/* FIN MENSAJES */}
 
+          {/* ════════ TAB: VIDEOS ════════ */}
+          {activeTab === 'videos' && <div className="space-y-4">
+            <StudentVideosList db={db} appId={appId} studentId={student?.id} rows={myVideos} preview={!!forcedStudent} openId={openVideoId} onOpened={() => setOpenVideoId(null)} />
+          </div>}{/* FIN VIDEOS */}
+
           {/* ════════ TAB: HERRAMIENTAS ════════ */}
           {activeTab === 'herramientas' && <div className="space-y-2">
             <StudentTools db={db} appId={appId} student={student} grid={newLook} />
@@ -2393,13 +2406,13 @@ const renderCalendarGrid = () => {
             <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-100"
               style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
               <div className="max-w-md mx-auto flex">
-                {[
+                {withVideoTab([
                   { id: 'inicio', label: 'Inicio', d: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
                   { id: 'clases', label: 'Clases', d: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
                   { id: 'pagos', label: 'Pagos', d: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
                   { id: 'herramientas', label: 'Útiles', d: 'M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z' },
                   { id: 'mensajes', label: 'Mensajes', d: 'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z' },
-                ].map(tab => (
+                ]).map(tab => (
                   <button key={tab.id} onClick={() => { setActiveTab(tab.id); try { window.scrollTo({ top: 0 }); } catch {} }}
                     className={`flex-1 flex flex-col items-center gap-1 pt-2 pb-1 transition-colors ${activeTab === tab.id ? 'text-[#993556]' : 'text-gray-400'}`}>
                     <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={activeTab === tab.id ? 2.2 : 1.7} viewBox="0 0 24 24">

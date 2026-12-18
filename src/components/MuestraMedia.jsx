@@ -18,8 +18,8 @@ export const mediaItemPath = (appId, studentId, eventId) => `artifacts/${appId}/
 export const mediaMetaPath = (appId, eventId) => `artifacts/${appId}/eventMedia/${eventId}`;
 
 // ---------- utilidades ----------
-const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const tokens = (s) => norm(s).replace(/\.[a-z0-9]{2,5}$/, '').split(/[^a-z0-9]+/).filter(t => t.length >= 2 && !/^\d+$/.test(t));
+export const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+export const tokens = (s) => norm(s).replace(/\.[a-z0-9]{2,5}$/, '').split(/[^a-z0-9]+/).filter(t => t.length >= 2 && !/^\d+$/.test(t));
 
 // "Perez Juan.mp4", "juan_perez_final2.mov", "PÉREZ, Juan (1).jpg" -> Juan Pérez.
 // Pide al menos 2 palabras del nombre (o la única que tenga); si hay empate
@@ -41,13 +41,13 @@ export const matchParticipant = (fileName, people) => {
 
 const VIDEO_EXT = /\.(mp4|m4v|mov|webm)$/i;
 const PHOTO_EXT = /\.(jpe?g|png|webp|heic|heif)$/i;
-const kindOf = (file) => {
+export const kindOf = (file) => {
   const t = file?.type || '';
   if (t.startsWith('video/') || VIDEO_EXT.test(file?.name || '')) return 'video';
   if (t.startsWith('image/') || PHOTO_EXT.test(file?.name || '')) return 'photo';
   return null;
 };
-const guessType = (name = '') => {
+export const guessType = (name = '') => {
   const n = name.toLowerCase();
   if (/\.(mp4|m4v)$/.test(n)) return 'video/mp4';
   if (n.endsWith('.mov')) return 'video/quicktime';
@@ -58,16 +58,16 @@ const guessType = (name = '') => {
   if (/\.hei[cf]$/.test(n)) return 'image/heic';
   return 'application/octet-stream';
 };
-const fmtSize = (b) => {
+export const fmtSize = (b) => {
   const n = Number(b) || 0;
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
   if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} MB`;
   return `${Math.max(1, Math.round(n / 1024))} KB`;
 };
-const fmtDate = (ymd) => { const [y, m, d] = String(ymd || '').split('-'); return d ? `${d}/${m}/${y}` : (ymd || ''); };
+export const fmtDate = (ymd) => { const [y, m, d] = String(ymd || '').split('-'); return d ? `${d}/${m}/${y}` : (ymd || ''); };
 const initials = (name = '') => { const p = name.trim().split(/\s+/); return ((p[0]?.[0] || '') + (p[1]?.[0] || '')).toUpperCase() || '?'; };
 
-const uploadFile = (path, file, onProgress) => new Promise((resolve, reject) => {
+export const uploadFile = (path, file, onProgress) => new Promise((resolve, reject) => {
   const task = uploadBytesResumable(stRef(storage, path), file, {
     contentType: file.type || guessType(file.name),
     cacheControl: 'public, max-age=31536000',
@@ -81,7 +81,7 @@ const uploadFile = (path, file, onProgress) => new Promise((resolve, reject) => 
 // =====================================================================
 // ADMIN: selector de alumnos (uno o varios)
 // =====================================================================
-const PeoplePicker = ({ people, value = [], onDone, onCancel, allowGroup = false, title = 'Elegí a quién va' }) => {
+export const PeoplePicker = ({ people, value = [], onDone, onCancel, allowGroup = false, title = 'Elegí a quién va' }) => {
   const [sel, setSel] = React.useState(() => new Set(value));
   const [q, setQ] = React.useState('');
   const list = people.filter(p => !q || norm(p.name).includes(norm(q)));
@@ -589,7 +589,7 @@ const saveFile = (file) => {
 // Botones Compartir / Descargar de un archivo. Compartir en dos toques:
 // el celular exige que navigator.share salga directo de un toque, y bajar
 // un video de 150 MB tarda más que eso. Primero lo prepara, después comparte.
-const MediaActions = ({ entry, title, onDownloaded, compact = false }) => {
+export const MediaActions = ({ entry, title, onDownloaded, compact = false }) => {
   const [state, setState] = React.useState({ phase: 'idle', p: 0, file: null, mode: null });
   const canShareFiles = typeof navigator !== 'undefined' && !!navigator.canShare;
   const prepare = async (mode) => {

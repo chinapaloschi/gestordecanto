@@ -45,7 +45,7 @@ service cloud.firestore {
         'legacyPaymentsArchive', 'paymentReminderLog', 'errorLog',
         'students', 'payments', 'scheduledClasses', 'studentMessages',
         'studentTickets', 'studentMedia', 'users',
-        'pinIndex', 'attendance'
+        'pinIndex', 'attendance', 'videoLibrary'
       ])
       // Subcolecciones de students que son financieras/privadas — a
       // diferencia de repertoire/receipts (pensadas para que el propio
@@ -412,6 +412,17 @@ service cloud.firestore {
     // las entradas: colecciones aparte. El alumno solo puede marcar que lo
     // vio / lo descargó; todo lo demás lo escribe el staff.
     match /artifacts/{appId}/studentMedia/{studentId}/items/{eventId} {
+      allow read: if isStaff() || isStudent(studentId);
+      allow create, delete: if isStaff();
+      allow update: if isStaff() ||
+                    (isStudent(studentId) &&
+                     request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['viewedAt', 'lastViewedAt', 'views', 'downloadedAt']));
+    }
+    // VIDEOS PARA ALUMNOS (StudentVideos.jsx): la ficha completa vive en
+    // videoLibrary (solo staff); cada alumno lee su copia y solo puede
+    // marcar que lo vio / lo descargó.
+    match /artifacts/{appId}/studentMedia/{studentId}/videos/{videoId} {
       allow read: if isStaff() || isStudent(studentId);
       allow create, delete: if isStaff();
       allow update: if isStaff() ||

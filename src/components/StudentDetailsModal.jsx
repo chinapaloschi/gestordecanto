@@ -18,6 +18,7 @@ import {
 import { getLocalToday, toLocalYYYYMMDD } from '../utils/dateHelpers.js';
 import { appConfirm } from '../utils/dialogs.js';
 import { StudentMediaSummary } from './MuestraMedia.jsx';
+import { StudentVideosSummary } from './StudentVideos.jsx';
 
 const VOCAL_TYPES = ['Sin definir','Soprano','Mezzo-soprano','Contralto','Tenor','Barítono','Bajo'];
 const inputCls = 'w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 transition';
@@ -1119,6 +1120,7 @@ export const StudentDetailsModal = ({
                 ) : <p className="text-xs text-gray-400 text-center py-3">Sin clases anteriores.</p>}
                 <ClassNotesHistory db={db} appId={appId} studentId={localStudent.id} />
                 <StudentMediaSummary db={db} appId={appId} studentId={localStudent.id} />
+                <StudentVideosSummary db={db} appId={appId} studentId={localStudent.id} />
               </>)}
 
               {fichaTab === 'datos' && (<>

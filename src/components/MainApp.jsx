@@ -48,6 +48,7 @@ import { PaymentsDiagnosticModal } from './PaymentsDiagnosticModal.jsx';
 import { DataCleanupModal } from './DataCleanup.jsx';
 import { HorariosMapModal, EstadisticasModal } from './AdminInsights.jsx';
 import { ExAlumnosModal } from './ExAlumnos.jsx';
+import { StudentVideosModal } from './StudentVideos.jsx';
 import { openAdminPanel } from '../utils/adminEvents.js';
 
 import { EventModal } from './EventModal.jsx';
@@ -426,6 +427,7 @@ const [showEnrollmentModal, setShowEnrollmentModal] = useState(false);
 const [showDataCleanup, setShowDataCleanup] = useState(false);
 const [showHorariosMap, setShowHorariosMap] = useState(false);
 const [showExAlumnos, setShowExAlumnos] = useState(false);
+const [showStudentVideos, setShowStudentVideos] = useState(false);
 const [showEstadisticas, setShowEstadisticas] = useState(false);
 const [showAvailableSlotsModal, setShowAvailableSlotsModal] = useState(false);
 const [showTrialRequestsModal, setShowTrialRequestsModal] = useState(false);
@@ -678,6 +680,7 @@ const closeAddStudentForm = useCallback(() => {
             { label: 'Ver como alumno', action: () => setShowStudentPreviewModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg> },
         ] },
         { title: 'Para las clases', items: [
+            { label: 'Videos para alumnos', action: () => setShowStudentVideos(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 10l4.55-2.28A1 1 0 0121 8.62v6.76a1 1 0 01-1.45.9L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg> },
             { label: 'Repertorio', action: () => setShowGlobalRepertoire(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg> },
             { label: 'Packs de ejercicios', action: () => setShowExercisePacksModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg> },
             { label: 'Transponer tono', action: () => setShowTransposeModal(true), icon: <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg> },
@@ -2302,6 +2305,7 @@ size="full"
 )}
 {showExAlumnos && <ExAlumnosModal isOpen={showExAlumnos} onClose={() => setShowExAlumnos(false)} db={db} appId={appId} students={students} scheduledClasses={scheduledClasses} allPayments={allPayments} />}
 {showHorariosMap && <HorariosMapModal isOpen={showHorariosMap} onClose={() => setShowHorariosMap(false)} db={db} appId={appId} students={students} scheduledClasses={scheduledClasses} />}
+{showStudentVideos && <StudentVideosModal isOpen={showStudentVideos} onClose={() => setShowStudentVideos(false)} db={db} appId={appId} students={students} showMessage={showMessage} />}
 {showEstadisticas && <EstadisticasModal isOpen={showEstadisticas} onClose={() => setShowEstadisticas(false)} students={students} scheduledClasses={scheduledClasses} allPayments={allPayments} />}
 <Modal isOpen={showDataCleanup} onClose={() => setShowDataCleanup(false)} size="lg">{showDataCleanup && <DataCleanupModal db={db} appId={appId} students={students} allPayments={allPayments} scheduledClasses={scheduledClasses} showMessage={showMessage} />}</Modal>
 <Modal isOpen={showPaymentsDiagnostic} onClose={() => setShowPaymentsDiagnostic(false)} size="md">{showPaymentsDiagnostic && <PaymentsDiagnosticModal db={db} appId={appId} />}</Modal>
