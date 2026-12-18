@@ -357,7 +357,7 @@ const [showAttendanceOptions, setShowAttendanceOptions] = useState(false);
   // Videos que el estudio le subió a este alumno (pestaña Videos; solo aparece si tiene alguno).
   const myVideos = useStudentVideos(db, appId, student?.id, !!forcedStudent);
   const [openVideoId, setOpenVideoId] = React.useState(null);
-  const VIDEO_TAB = { id: 'videos', label: 'Videos', d: 'M15 10l4.55-2.28A1 1 0 0121 8.62v6.76a1 1 0 01-1.45.9L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z' };
+  const VIDEO_TAB = { id: 'videos', label: myVideos.some(v => v.kind !== 'photo') ? 'Videos' : 'Fotos', d: 'M15 10l4.55-2.28A1 1 0 0121 8.62v6.76a1 1 0 01-1.45.9L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z' };
   const withVideoTab = (tabs) => (myVideos.length ? [...tabs.slice(0, 3), VIDEO_TAB, ...tabs.slice(3)] : tabs);
 
 React.useEffect(() => {

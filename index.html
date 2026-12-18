@@ -79,6 +79,158 @@
   
   <body>
     <div id="root"><div class="sp-splash"><div class="sp-stage"><span class="sp-ring"></span><span class="sp-ring"></span><span class="sp-ring"></span><div class="sp-plate"><img class="sp-logo" src="/logo-sp-blanco.png" alt="" /></div></div><div><p class="sp-name">Estudio de Canto Sandra Paloschi</p><p class="sp-sub">Iniciando<span class="sp-dots"><span>.</span><span>.</span><span>.</span></span></p></div></div></div>
+    <!-- Presentación de entrada (la misma del video de la muestra): partículas
+         que se juntan y forman el logo SP, destellos, y "Estudio de Canto /
+         Sandra Paloschi". Solo en el portal del alumno (#/checkin) y el panel
+         (raíz), una vez por sesión. Tocando se saltea. Va acá y no en React
+         para que arranque antes de que baje la app; la app carga debajo. -->
+    <style>
+      #sp-intro{position:fixed;inset:0;z-index:2147483000;background:radial-gradient(ellipse 85% 70% at 50% 42%,#5c1a30 0%,#2a0c16 55%,#0e0509 100%);overflow:hidden;cursor:pointer;transition:opacity .5s ease;-webkit-tap-highlight-color:transparent}
+      #sp-intro.out{opacity:0;pointer-events:none}
+      #sp-intro canvas{position:absolute;inset:0;width:100%;height:100%}
+      #sp-intro .t{position:absolute;left:0;right:0;text-align:center;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;opacity:0;transform:translateY(14px);transition:opacity .8s cubic-bezier(.2,.7,.3,1),transform .8s cubic-bezier(.2,.7,.3,1);pointer-events:none}
+      #sp-intro .t.on{opacity:1;transform:none}
+      #sp-intro .t1{color:#fff;font-weight:600;letter-spacing:.32em;padding-left:.32em}
+      #sp-intro .t2{color:#f4c0d1;font-weight:300;letter-spacing:.04em}
+      #sp-intro .ln{position:absolute;left:50%;height:2px;width:0;transform:translateX(-50%);background:linear-gradient(90deg,transparent,#f4c0d1 20%,#f4c0d1 80%,transparent);opacity:.8;transition:width .7s cubic-bezier(.2,.7,.3,1);filter:blur(.4px)}
+    </style>
+    <script>
+      (function () {
+        try {
+          var h = (location.hash || '').toLowerCase();
+          var isPortal = h.indexOf('#/checkin') === 0;
+          var isAdmin = h === '' || h === '#' || h === '#/';
+          if (!(isPortal || isAdmin) || location.hostname === 'grece-lingerie.web.app') return;
+          if (sessionStorage.getItem('sp_intro') === '1') return;
+          if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          sessionStorage.setItem('sp_intro', '1');
+        } catch (e) { return; }
+
+        var DUR = 3.7;                 // segundos hasta que empieza a irse
+        var root = document.createElement('div');
+        root.id = 'sp-intro';
+        root.setAttribute('aria-hidden', 'true');
+        root.innerHTML = '<canvas></canvas><div class="ln"></div><div class="t t1">ESTUDIO DE CANTO</div><div class="t t2">Sandra Paloschi</div>';
+        (document.body || document.documentElement).appendChild(root);
+        var cv = root.querySelector('canvas'), ctx = cv.getContext('2d');
+        var ln = root.querySelector('.ln'), t1 = root.querySelector('.t1'), t2 = root.querySelector('.t2');
+        var done = false, raf = 0, t0 = 0;
+
+        var finish = function (fast) {
+          if (done) return; done = true;
+          root.style.transitionDuration = fast ? '.25s' : '.5s';
+          root.className = 'out';
+          setTimeout(function () { cancelAnimationFrame(raf); if (root.parentNode) root.parentNode.removeChild(root); }, fast ? 300 : 600);
+        };
+        root.addEventListener('click', function () { finish(true); });
+        setTimeout(function () { finish(false); }, 9000); // por si algo se traba
+
+        var W, H, DPR, L, CX, CY, parts = [], bokeh = [], halo, dot, soft;
+        var ease = function (p) { p = Math.min(Math.max(p, 0), 1); return 1 - Math.pow(1 - p, 3); };
+        var rnd = (function (s) { return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; })(7);
+
+        var logo = new Image();
+        logo.onerror = function () { finish(true); };
+        logo.onload = function () {
+          DPR = Math.min(window.devicePixelRatio || 1, 2);
+          W = window.innerWidth; H = window.innerHeight;
+          cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+          L = Math.round(Math.min(W * 0.46, H * 0.30, 240));
+          CX = W / 2; CY = Math.round(H * 0.40);
+          var line = CY + L * 0.62;
+          ln.style.top = line + 'px';
+          var f1 = Math.max(12, Math.min(L * 0.1, 20)), f2 = Math.max(20, Math.min(L * 0.17, 34));
+          t1.style.fontSize = f1 + 'px'; t1.style.top = (line + f1 * 1.2) + 'px';
+          t2.style.fontSize = f2 + 'px'; t2.style.top = (line + f1 * 1.2 + f1 * 1.9) + 'px';
+
+          // Puntos del logo (de donde sale cada partícula).
+          var S = 160, oc = document.createElement('canvas'); oc.width = oc.height = S;
+          var o = oc.getContext('2d'); o.drawImage(logo, 0, 0, S, S);
+          var px = o.getImageData(0, 0, S, S).data, pts = [];
+          for (var y = 0; y < S; y += 2) for (var x = 0; x < S; x += 2) if (px[(y * S + x) * 4 + 3] > 128) pts.push([x / S, y / S]);
+          var N = Math.min(W < 600 ? 600 : 1000, pts.length);
+          for (var i = 0; i < N; i++) {
+            var p = pts[Math.floor(rnd() * pts.length)], a = rnd() * Math.PI * 2, d = (0.55 + rnd() * 0.65) * Math.max(W, H) * 0.75;
+            parts.push({ sx: CX + d * Math.cos(a), sy: CY + d * Math.sin(a) * 0.75, tx: CX - L / 2 + p[0] * L, ty: CY - L / 2 + p[1] * L, r: (1.1 + rnd() * 1.3) * Math.max(1, L / 220), dl: rnd() * 0.12 });
+          }
+          for (i = 0; i < 26; i++) bokeh.push({ x: rnd() * W, y: rnd() * H, r: 5 + rnd() * 20, a: 0.05 + rnd() * 0.12, vx: (rnd() - 0.5) * 20, vy: -(8 + rnd() * 18) });
+
+          // Sprites: punto nítido, punto difuso y el halo del logo.
+          dot = document.createElement('canvas'); dot.width = dot.height = 16;
+          var g = dot.getContext('2d'), gr = g.createRadialGradient(8, 8, 0, 8, 8, 8);
+          gr.addColorStop(0, 'rgba(255,240,246,1)'); gr.addColorStop(0.55, 'rgba(255,235,242,.9)'); gr.addColorStop(1, 'rgba(255,235,242,0)');
+          g.fillStyle = gr; g.fillRect(0, 0, 16, 16);
+          soft = document.createElement('canvas'); soft.width = soft.height = 64;
+          g = soft.getContext('2d'); gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+          gr.addColorStop(0, 'rgba(244,192,209,1)'); gr.addColorStop(1, 'rgba(244,192,209,0)');
+          g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+          var P = Math.round(L * 0.35); halo = document.createElement('canvas'); halo.width = halo.height = L + 2 * P;
+          g = halo.getContext('2d'); g.shadowColor = 'rgb(240,150,185)'; g.shadowBlur = L * 0.16; g.shadowOffsetX = -5000;
+          for (i = 0; i < 3; i++) g.drawImage(logo, P + 5000, P, L, L);
+
+          raf = requestAnimationFrame(frame);
+        };
+        logo.src = '/logo-sp-blanco.png';
+
+        var star = function (x, y, s, al) {
+          ctx.globalAlpha = al; ctx.fillStyle = '#fff'; ctx.beginPath();
+          ctx.moveTo(x, y - s); ctx.lineTo(x + s * .22, y - s * .22); ctx.lineTo(x + s, y); ctx.lineTo(x + s * .22, y + s * .22);
+          ctx.lineTo(x, y + s); ctx.lineTo(x - s * .22, y + s * .22); ctx.lineTo(x - s, y); ctx.lineTo(x - s * .22, y - s * .22); ctx.closePath(); ctx.fill();
+        };
+
+        function frame(now) {
+          if (done && root.className !== 'out') return;
+          if (!t0) t0 = now;
+          var t = (now - t0) / 1000, REV = 1.1, tt = t - REV, i;
+          ctx.clearRect(0, 0, W, H);
+
+          // Puntitos suaves que suben.
+          for (i = 0; i < bokeh.length; i++) {
+            var b = bokeh[i], by = ((b.y + b.vy * t) % H + H) % H;
+            ctx.globalAlpha = b.a; ctx.drawImage(soft, b.x + b.vx * t - b.r, by - b.r, b.r * 2, b.r * 2);
+          }
+
+          // Halo que late detrás del logo.
+          var pulse = t >= REV ? 0.5 + 0.2 * Math.sin(2 * Math.PI * tt / 2.2) : 0.3 * Math.min(t / REV, 1);
+          if (tt >= 0 && tt < 0.4) pulse += 0.9 * (1 - tt / 0.4);
+          ctx.globalAlpha = Math.min(pulse, 1); ctx.drawImage(halo, CX - halo.width / 2, CY - halo.height / 2);
+          if (pulse > 1) { ctx.globalAlpha = pulse - 1; ctx.drawImage(halo, CX - halo.width / 2, CY - halo.height / 2); }
+
+          // Partículas que se juntan y forman el logo.
+          if (t < 1.4) {
+            var fade = t < 0.95 ? 1 : Math.max(0, 1 - (t - 0.95) / 0.4);
+            ctx.globalAlpha = 0.9 * fade;
+            for (i = 0; i < parts.length; i++) {
+              var p = parts[i], q = ease((t - p.dl) / 1.0);
+              var x = p.sx + (p.tx - p.sx) * q, y = p.sy + (p.ty - p.sy) * q, r = p.r * 1.6;
+              ctx.drawImage(dot, x - r, y - r, r * 2, r * 2);
+            }
+          }
+
+          // El logo aparece justo cuando llegan las partículas, con un golpecito.
+          var la = Math.min(Math.max((t - 0.75) / 0.35, 0), 1);
+          if (la > 0) {
+            var sc = t >= REV ? 1 + 0.06 * Math.exp(-tt * 5) : 1, LL = L * sc;
+            ctx.globalAlpha = la; ctx.drawImage(logo, CX - LL / 2, CY - LL / 2, LL, LL);
+          }
+
+          // Destellos que salen al cerrarse.
+          if (tt >= 0 && tt < 1) {
+            for (i = 0; i < 12; i++) {
+              var an = (i * 30 + 8) * Math.PI / 180, rr = L * 0.45 + tt * L * 0.85;
+              star(CX + rr * Math.sin(an), CY - rr * Math.cos(an), (16 * (1 - tt) + 4) * L / 400 * 1.4, 1 - tt);
+            }
+          }
+          ctx.globalAlpha = 1;
+
+          if (t > 1.15 && !ln.style.width) ln.style.width = Math.min(W * 0.8, L * 2.6) + 'px';
+          if (t > 1.35) t1.className = 't t1 on';
+          if (t > 1.75) t2.className = 't t2 on';
+          if (t > DUR) finish(false);
+          if (!done || root.className === 'out') raf = requestAnimationFrame(frame);
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
 
     <script>
