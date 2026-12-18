@@ -55,7 +55,7 @@ export function LoadingScreen({ text = '' }) {
         </div>
       </div>
       <div>
-        <p className="sp-name">{text || 'Estudio de Canto Sandra Paloschi'}</p>
+        <p className="sp-name">{text || 'Estudio de Canto'}</p>
         {!text && <p className="sp-sub">Iniciando<span className="sp-dots"><span>.</span><span>.</span><span>.</span></span></p>}
       </div>
     </div>

@@ -78,10 +78,10 @@
   </head>
   
   <body>
-    <div id="root"><div class="sp-splash"><div class="sp-stage"><span class="sp-ring"></span><span class="sp-ring"></span><span class="sp-ring"></span><div class="sp-plate"><img class="sp-logo" src="/logo-sp-blanco.png" alt="" /></div></div><div><p class="sp-name">Estudio de Canto Sandra Paloschi</p><p class="sp-sub">Iniciando<span class="sp-dots"><span>.</span><span>.</span><span>.</span></span></p></div></div></div>
+    <div id="root"><div class="sp-splash"><div class="sp-stage"><span class="sp-ring"></span><span class="sp-ring"></span><span class="sp-ring"></span><div class="sp-plate"><img class="sp-logo" src="/logo-sp-blanco.png" alt="" /></div></div><div><p class="sp-name">Estudio de Canto</p><p class="sp-sub">Iniciando<span class="sp-dots"><span>.</span><span>.</span><span>.</span></span></p></div></div></div>
     <!-- Presentación de entrada (la misma del video de la muestra): partículas
          que se juntan y forman el logo SP, destellos, y "Estudio de Canto /
-         Sandra Paloschi". Solo en el portal del alumno (#/checkin) y el panel
+         solo el texto ESTUDIO DE CANTO). Solo en el portal del alumno (#/checkin) y el panel
          (raíz), una vez por sesión. Tocando se saltea. Va acá y no en React
          para que arranque antes de que baje la app; la app carga debajo. -->
     <style>
@@ -110,7 +110,7 @@
         var root = document.createElement('div');
         root.id = 'sp-intro';
         root.setAttribute('aria-hidden', 'true');
-        root.innerHTML = '<canvas></canvas><div class="ln"></div><div class="t t1">ESTUDIO DE CANTO</div><div class="t t2">Sandra Paloschi</div>';
+        root.innerHTML = '<canvas></canvas><div class="ln"></div><div class="t t1">ESTUDIO DE CANTO</div>';
         (document.body || document.documentElement).appendChild(root);
         // En el iPhone las zonas de la hora y de abajo muestran el fondo de la
         // página y el color del tema: los ponemos oscuros mientras dure.
@@ -120,7 +120,7 @@
         de.style.background = DARK; if (bd) bd.style.background = DARK; if (tc) tc.setAttribute('content', DARK);
         var restore = function () { de.style.background = prev.h; if (bd) bd.style.background = prev.b; if (tc && prev.t) tc.setAttribute('content', prev.t); };
         var cv = root.querySelector('canvas'), ctx = cv.getContext('2d');
-        var ln = root.querySelector('.ln'), t1 = root.querySelector('.t1'), t2 = root.querySelector('.t2');
+        var ln = root.querySelector('.ln'), t1 = root.querySelector('.t1');
         var done = false, raf = 0, t0 = 0;
 
         var finish = function (fast) {
@@ -147,9 +147,8 @@
           CX = W / 2; CY = Math.round(H * 0.40);
           var line = CY + L * 0.62;
           ln.style.top = line + 'px';
-          var f1 = Math.max(12, Math.min(L * 0.1, 20)), f2 = Math.max(20, Math.min(L * 0.17, 34));
-          t1.style.fontSize = f1 + 'px'; t1.style.top = (line + f1 * 1.2) + 'px';
-          t2.style.fontSize = f2 + 'px'; t2.style.top = (line + f1 * 1.2 + f1 * 1.9) + 'px';
+          var f1 = Math.max(15, Math.min(L * 0.12, 24));
+          t1.style.fontSize = f1 + 'px'; t1.style.top = (line + f1 * 1.1) + 'px';
 
           // Puntos del logo (de donde sale cada partícula).
           var S = 160, oc = document.createElement('canvas'); oc.width = oc.height = S;
@@ -233,7 +232,6 @@
 
           if (t > 1.15 && !ln.style.width) ln.style.width = Math.min(W * 0.8, L * 2.6) + 'px';
           if (t > 1.35) t1.className = 't t1 on';
-          if (t > 1.75) t2.className = 't t2 on';
           if (t > DUR) finish(false);
           if (!done || root.className === 'out') raf = requestAnimationFrame(frame);
         }
