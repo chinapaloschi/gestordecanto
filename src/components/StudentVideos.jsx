@@ -553,7 +553,7 @@ export const StudentVideosModal = ({ isOpen, onClose, db, appId, students = [], 
             );
           })}
         </div>
-        <p className="text-[11px] text-gray-400">Recomendado: MP4 (H.264). El alumno lo puede ver, descargar en calidad original o compartir. Los videos de las muestras siguen cargándose desde cada muestra; este lugar es para todo lo demás (o para muestras ya editadas).</p>
+        <p className="text-[11px] text-gray-400">Recomendado: MP4 (H.264). El alumno lo puede ver, descargar en calidad original o compartir. Los videos y fotos de las muestras también se cargan acá.</p>
       </div>
     </Modal>
   );
