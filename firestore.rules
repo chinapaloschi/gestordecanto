@@ -45,7 +45,7 @@ service cloud.firestore {
         'legacyPaymentsArchive', 'paymentReminderLog', 'errorLog',
         'students', 'payments', 'scheduledClasses', 'studentMessages',
         'studentTickets', 'studentMedia', 'users',
-        'pinIndex', 'attendance', 'videoLibrary'
+        'pinIndex', 'attendance', 'videoLibrary', 'videoEvents'
       ])
       // Subcolecciones de students que son financieras/privadas — a
       // diferencia de repertoire/receipts (pensadas para que el propio
